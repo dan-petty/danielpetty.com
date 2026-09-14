@@ -1,0 +1,45 @@
+name: CI Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-event-stream:
+    name: Test & Lint Event Stream Service
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/event-stream
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Run Ruff Linter
+        run: uv run --extra dev ruff check .
+
+      - name: Run Pytest Test Suite
+        run: uv run --extra dev pytest
+
+  validate-docker-compose:
+    name: Validate Docker Compose Config
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Copy example environment
+        run: cp .env.example .env
+
+      - name: Validate Compose File Syntax
+        run: docker compose config --quiet

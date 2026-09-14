@@ -1,0 +1,150 @@
+"""Asynchronous harvester for public developer activity and content feeds."""
+
+import hashlib
+import logging
+from typing import Any
+
+import feedparser
+import httpx
+
+from src.db import ActivityStore
+from src.models import ActivityItem
+
+logger = logging.getLogger(__name__)
+
+
+def _parse_github_push(event: dict[str, Any]) -> tuple[str, str, str]:
+    """Extract title, content, and link for a GitHub PushEvent."""
+    repo = event.get("repo", {}).get("name", "unknown")
+    payload = event.get("payload", {})
+    commits = payload.get("commits", [])
+    commit_count = len(commits)
+    ref = payload.get("ref", "refs/heads/main").replace("refs/heads/", "")
+    title = f"Pushed {commit_count} commit{'s' if commit_count != 1 else ''} to {repo} ({ref})"
+
+    messages = [c.get("message", "").strip().split("\n")[0] for c in commits[:5]]
+    content = "\n".join(f"- {msg}" for msg in messages if msg) or "Code updates pushed."
+
+    head_sha = payload.get("head")
+    url = f"https://github.com/{repo}/commit/{head_sha}" if head_sha else f"https://github.com/{repo}"
+    return title, content, url
+
+
+def _parse_github_release(event: dict[str, Any]) -> tuple[str, str, str]:
+    """Extract title, content, and link for a GitHub ReleaseEvent."""
+    repo = event.get("repo", {}).get("name", "unknown")
+    release = event.get("payload", {}).get("release", {})
+    tag = release.get("tag_name", "release")
+    name = release.get("name") or tag
+    title = f"Released {name} for {repo}"
+    body = (release.get("body") or "New release published.")[:300]
+    url = release.get("html_url") or f"https://github.com/{repo}/releases/tag/{tag}"
+    return title, body, url
+
+
+def _parse_github_event(event: dict[str, Any]) -> ActivityItem | None:
+    """Map a raw GitHub event payload to an ActivityItem."""
+    event_id = str(event.get("id", ""))
+    event_type = event.get("type", "")
+    created_at = event.get("created_at", "")
+    repo_name = event.get("repo", {}).get("name", "")
+
+    if event_type == "PushEvent":
+        title, content, url = _parse_github_push(event)
+    elif event_type == "ReleaseEvent":
+        title, content, url = _parse_github_release(event)
+    else:
+        return None
+
+    return ActivityItem(
+        id=f"gh-{event_id}",
+        source="github",
+        source_id=event_id,
+        title=title,
+        content=content,
+        url=url,
+        published_at=created_at,
+        tags=["github", "code", repo_name],
+    )
+
+
+class ActivityHarvester:
+    """Polls external public platforms and persists incoming activity events."""
+
+    def __init__(
+        self,
+        store: ActivityStore,
+        github_username: str | None = None,
+        github_token: str | None = None,
+        rss_urls: list[str] | None = None,
+    ) -> None:
+        self.store = store
+        self.github_username = github_username
+        self.github_token = github_token
+        self.rss_urls = rss_urls or []
+
+    async def harvest_github(self) -> int:
+        """Fetch recent public GitHub events for user."""
+        if not self.github_username:
+            return 0
+
+        url = f"https://api.github.com/users/{self.github_username}/events/public"
+        headers = {"User-Agent": "DanielPetty-EventStream/0.1.0"}
+        if self.github_token:
+            headers["Authorization"] = f"token {self.github_token}"
+
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get(url, headers=headers)
+                if resp.status_code != 200:
+                    logger.warning("GitHub API returned status %d: %s", resp.status_code, resp.text)
+                    return 0
+                events = resp.json()
+        except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:
+            logger.error("Failed to query GitHub events: %s", exc)
+            return 0
+
+        new_count = 0
+        for raw_event in events:
+            item = _parse_github_event(raw_event)
+            if item:
+                saved = await self.store.save_activity(item)
+                if saved:
+                    new_count += 1
+
+        return new_count
+
+    async def harvest_rss(self) -> int:
+        """Fetch and parse configured RSS/Atom feed entries."""
+        new_count = 0
+        for feed_url in self.rss_urls:
+            if not feed_url.strip():
+                continue
+            try:
+                feed = feedparser.parse(feed_url.strip())
+                for entry in feed.entries[:10]:
+                    link = entry.get("link", "")
+                    entry_hash = hashlib.sha256(link.encode("utf-8")).hexdigest()[:16]
+                    item = ActivityItem(
+                        id=f"rss-{entry_hash}",
+                        source="blog",
+                        source_id=entry_hash,
+                        title=entry.get("title", "Untitled Post"),
+                        content=entry.get("summary", "")[:500],
+                        url=link,
+                        published_at=entry.get("published", ""),
+                        tags=["blog", "article"],
+                    )
+                    saved = await self.store.save_activity(item)
+                    if saved:
+                        new_count += 1
+            except (OSError, ValueError, KeyError) as exc:
+                logger.error("Failed to harvest feed %s: %s", feed_url, exc)
+
+        return new_count
+
+    async def run_once(self) -> dict[str, int]:
+        """Execute a single polling run across all configured sources."""
+        gh_items = await self.harvest_github()
+        rss_items = await self.harvest_rss()
+        return {"github": gh_items, "rss": rss_items}

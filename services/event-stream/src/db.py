@@ -1,0 +1,133 @@
+"""SQLite persistence layer for normalized activity events."""
+
+import json
+from pathlib import Path
+
+import aiosqlite
+
+from src.models import ActivityItem
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS activities (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    url TEXT NOT NULL,
+    published_at TEXT NOT NULL,
+    tags_json TEXT NOT NULL,
+    media_json TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(source, source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_activities_published ON activities (published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_activities_source ON activities (source);
+"""
+
+
+class ActivityStore:
+    """Async SQLite-backed storage for activity feed entries."""
+
+    def __init__(self, db_path: str) -> None:
+        self.db_path = db_path
+
+    async def initialize(self) -> None:
+        """Create database directory and table schema if not present."""
+        path = Path(self.db_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.executescript(SCHEMA)
+            await db.commit()
+
+    async def save_activity(self, item: ActivityItem) -> bool:
+        """Store an activity entry idempotently. Returns True if inserted, False if duplicate."""
+        query = """
+        INSERT INTO activities (
+            id, source, source_id, title, content, url, published_at, tags_json, media_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(source, source_id) DO UPDATE SET
+            title=excluded.title,
+            content=excluded.content,
+            url=excluded.url
+        """
+        async with aiosqlite.connect(self.db_path) as db:
+            cursor = await db.execute(
+                query,
+                (
+                    item.id,
+                    item.source,
+                    item.source_id,
+                    item.title,
+                    item.content,
+                    item.url,
+                    item.published_at,
+                    json.dumps(item.tags),
+                    json.dumps(item.media_urls),
+                ),
+            )
+            await db.commit()
+            return cursor.rowcount > 0
+
+    async def get_recent(self, limit: int = 50, offset: int = 0) -> list[ActivityItem]:
+        """Fetch chronologically ordered activities descending from most recent."""
+        query = """
+        SELECT id, source, source_id, title, content, url, published_at, tags_json, media_json
+        FROM activities
+        ORDER BY published_at DESC
+        LIMIT ? OFFSET ?
+        """
+        async with (
+            aiosqlite.connect(self.db_path) as db,
+            db.execute(query, (limit, offset)) as cursor,
+        ):
+            rows = await cursor.fetchall()
+            return [
+                ActivityItem(
+                    id=row[0],
+                    source=row[1],
+                    source_id=row[2],
+                    title=row[3],
+                    content=row[4],
+                    url=row[5],
+                    published_at=row[6],
+                    tags=json.loads(row[7]),
+                    media_urls=json.loads(row[8]),
+                )
+                for row in rows
+            ]
+
+    async def count(self) -> int:
+        """Count total stored activities."""
+        async with (
+            aiosqlite.connect(self.db_path) as db,
+            db.execute("SELECT COUNT(*) FROM activities") as cursor,
+        ):
+            row = await cursor.fetchone()
+            return row[0] if row else 0
+
+    async def get_by_id(self, item_id: str) -> ActivityItem | None:
+        """Fetch an activity item by its unique ID."""
+        query = """
+        SELECT id, source, source_id, title, content, url, published_at, tags_json, media_json
+        FROM activities
+        WHERE id = ?
+        """
+        async with (
+            aiosqlite.connect(self.db_path) as db,
+            db.execute(query, (item_id,)) as cursor,
+        ):
+            row = await cursor.fetchone()
+            if not row:
+                return None
+            return ActivityItem(
+                id=row[0],
+                source=row[1],
+                source_id=row[2],
+                title=row[3],
+                content=row[4],
+                url=row[5],
+                published_at=row[6],
+                tags=json.loads(row[7]),
+                media_urls=json.loads(row[8]),
+            )

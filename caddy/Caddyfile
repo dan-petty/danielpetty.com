@@ -1,0 +1,77 @@
+# ==============================================================================
+# Ingress Reverse Proxy Configuration (Caddy v2)
+# ==============================================================================
+
+{
+    email {$ADMIN_EMAIL}
+    admin off
+}
+
+(security_headers) {
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    }
+}
+
+# ------------------------------------------------------------------------------
+# Apex Domain: Personal Event Stream & ActivityPub Actor (danielpetty.com)
+# ------------------------------------------------------------------------------
+{$APP_DOMAIN} {
+    import security_headers
+    encode zstd gzip
+
+    # WebFinger Routing: multiplex between Event Stream and Pixelfed
+    @pixelfed_webfinger {
+        path /.well-known/webfinger
+        query resource=*pixelfed*
+    }
+    handle @pixelfed_webfinger {
+        reverse_proxy pixelfed-app:80
+    }
+
+    # Host-meta delegation
+    handle /.well-known/host-meta* {
+        reverse_proxy event-stream:8000
+    }
+
+    # Default Apex traffic routes to Event Stream service
+    handle {
+        reverse_proxy event-stream:8000 {
+            header_up X-Forwarded-Host {host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+}
+
+# ------------------------------------------------------------------------------
+# Subdomain: Pixelfed Federated Image Server (pixelfed.danielpetty.com)
+# ------------------------------------------------------------------------------
+{$PIXELFED_DOMAIN} {
+    import security_headers
+    encode zstd gzip
+
+    # Support photo upload payloads up to 50MB
+    request_body {
+        max_size 50MB
+    }
+
+    # Caching for federated media and image assets
+    @static_media {
+        path /storage/* /media/* /custom-emojis/*
+    }
+    handle @static_media {
+        header Cache-Control "public, max-age=2592000, immutable"
+        reverse_proxy pixelfed-app:80
+    }
+
+    handle {
+        reverse_proxy pixelfed-app:80 {
+            header_up X-Forwarded-Host {host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+}

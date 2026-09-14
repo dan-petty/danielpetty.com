@@ -1,0 +1,193 @@
+# ==============================================================================
+# danielpetty.com — Container Stack Orchestration
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # Edge Gateway & Reverse Proxy (Automatic HTTPS via Let's Encrypt)
+  # ----------------------------------------------------------------------------
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-danielpetty.com}
+      PIXELFED_DOMAIN: ${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-contact@danielpetty.com}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - event-stream
+      - pixelfed-app
+    networks:
+      - fediverse-net
+
+  # ----------------------------------------------------------------------------
+  # Personal Event Stream & ActivityPub Actor Service
+  # ----------------------------------------------------------------------------
+  event-stream:
+    build:
+      context: ./services/event-stream
+      dockerfile: Dockerfile
+    container_name: event-stream
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-danielpetty.com}
+      PORT: ${EVENT_STREAM_PORT:-8000}
+      ACTOR_NAME: ${EVENT_STREAM_ACTOR_NAME:-dan}
+      DISPLAY_NAME: ${EVENT_STREAM_DISPLAY_NAME:-Daniel Petty}
+      SUMMARY: ${EVENT_STREAM_SUMMARY:-Personal public internet activity stream}
+      GITHUB_USERNAME: ${GITHUB_USERNAME:-dan-petty}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      BLOG_RSS_URLS: ${BLOG_RSS_URLS:-}
+      HARVEST_INTERVAL_SECONDS: ${HARVEST_INTERVAL_SECONDS:-300}
+      EVENT_DB_PATH: ${EVENT_DB_PATH:-/data/events.db}
+    volumes:
+      - event_data:/data
+    networks:
+      - fediverse-net
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  # ----------------------------------------------------------------------------
+  # Pixelfed Web Application & Federation API
+  # ----------------------------------------------------------------------------
+  pixelfed-app:
+    image: ghcr.io/jippi/docker-pixelfed:v0.12.7-nginx
+    container_name: pixelfed-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_NAME: "${PIXELFED_APP_NAME:-Daniel Petty Photos}"
+      APP_URL: "https://${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
+      APP_DOMAIN: "${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
+      ADMIN_DOMAIN: "${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
+      SESSION_DOMAIN: "${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
+      DB_CONNECTION: pgsql
+      DB_HOST: pixelfed-db
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-pixelfed}
+      DB_USERNAME: ${DB_USERNAME:-pixelfed}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: pixelfed-redis
+      REDIS_PORT: 6379
+      ACTIVITY_PUB: "true"
+      FEDERATION_ENABLED: "true"
+    volumes:
+      - pixelfed_storage:/var/www/storage
+    depends_on:
+      pixelfed-db:
+        condition: service_healthy
+      pixelfed-redis:
+        condition: service_healthy
+    networks:
+      - fediverse-net
+
+  # ----------------------------------------------------------------------------
+  # Pixelfed Background Worker (Laravel Horizon Queue)
+  # ----------------------------------------------------------------------------
+  pixelfed-worker:
+    image: ghcr.io/jippi/docker-pixelfed:v0.12.7-nginx
+    container_name: pixelfed-worker
+    restart: unless-stopped
+    command: ["php", "artisan", "horizon"]
+    env_file:
+      - .env
+    environment:
+      APP_URL: "https://${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
+      DB_CONNECTION: pgsql
+      DB_HOST: pixelfed-db
+      REDIS_HOST: pixelfed-redis
+    volumes:
+      - pixelfed_storage:/var/www/storage
+    depends_on:
+      - pixelfed-app
+    networks:
+      - fediverse-net
+
+  # ----------------------------------------------------------------------------
+  # Pixelfed Periodic Task Scheduler (Cron)
+  # ----------------------------------------------------------------------------
+  pixelfed-scheduler:
+    image: ghcr.io/jippi/docker-pixelfed:v0.12.7-nginx
+    container_name: pixelfed-scheduler
+    restart: unless-stopped
+    command: ["/bin/sh", "-c", "while true; do php artisan schedule:run --verbose --no-interaction; sleep 60; done"]
+    env_file:
+      - .env
+    environment:
+      APP_URL: "https://${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
+      DB_CONNECTION: pgsql
+      DB_HOST: pixelfed-db
+      REDIS_HOST: pixelfed-redis
+    volumes:
+      - pixelfed_storage:/var/www/storage
+    depends_on:
+      - pixelfed-app
+    networks:
+      - fediverse-net
+
+  # ----------------------------------------------------------------------------
+  # Pixelfed Database (PostgreSQL 16)
+  # ----------------------------------------------------------------------------
+  pixelfed-db:
+    image: postgres:16-alpine
+    container_name: pixelfed-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-pixelfed}
+      POSTGRES_USER: ${DB_USERNAME:-pixelfed}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-pixelfed}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - fediverse-net
+
+  # ----------------------------------------------------------------------------
+  # Pixelfed In-Memory Cache & Queue Broker (Redis 7)
+  # ----------------------------------------------------------------------------
+  pixelfed-redis:
+    image: redis:7-alpine
+    container_name: pixelfed-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks:
+      - fediverse-net
+
+# ------------------------------------------------------------------------------
+# Storage Volumes & Networks
+# ------------------------------------------------------------------------------
+volumes:
+  caddy_data:
+  caddy_config:
+  event_data:
+  pixelfed_storage:
+  postgres_data:
+  redis_data:
+
+networks:
+  fediverse-net:
+    driver: bridge
