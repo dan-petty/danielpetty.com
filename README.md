@@ -23,7 +23,7 @@ Personal containerized Fediverse server for [danielpetty.com](https://danielpett
 
 3. **Caddy Edge Gateway (`caddy`)**:
    - Automated HTTPS via Let's Encrypt / ZeroSSL with HTTP/3 support.
-   - Smart WebFinger multiplexing routing between the Event Stream and Pixelfed.
+   - Host-based routing: `danielpetty.com` goes to the Event Stream and `pixelfed.danielpetty.com` goes to Pixelfed.
    - Hardened security headers (HSTS, X-Frame-Options, Referrer-Policy) and static asset caching.
 
 ---
@@ -35,8 +35,8 @@ graph TD
     Client["Internet / Fediverse"] -->|HTTPS :443| Caddy["Caddy Edge Ingress"]
     
     subgraph "danielpetty.com Container Stack"
-        Caddy -->|"/.well-known/webfinger (dan) & /"| EventStream["Event Stream Service (FastAPI)"]
-        Caddy -->|"pixelfed.danielpetty.com & /storage/*"| PixelfedApp["Pixelfed App (PHP / Apache)"]
+        Caddy -->|"danielpetty.com (all paths)"| EventStream["Event Stream Service (FastAPI)"]
+        Caddy -->|"pixelfed.danielpetty.com (all paths)"| PixelfedApp["Pixelfed App (PHP / Apache)"]
         
         subgraph "Personal Event Stream"
             EventStream --> Harvester["Activity Harvester (GitHub / RSS / Notes)"]

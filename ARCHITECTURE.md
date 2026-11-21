@@ -17,7 +17,7 @@ This document describes the architectural layout, communication flows, protocols
        │                   Caddy Edge Ingress Gateway                    │
        │  • Automatic TLS (Let's Encrypt / ZeroSSL)                      │
        │  • Security Headers (HSTS, X-Frame-Options)                     │
-       │  • WebFinger Smart Multiplexing                                 │
+       │  • Host-Based Routing (one site block per domain)               │
        └───────────────┬─────────────────────────────────┬───────────────┘
                        │                                 │
         ┌──────────────▼──────────────┐   ┌──────────────▼──────────────┐
@@ -50,19 +50,16 @@ This document describes the architectural layout, communication flows, protocols
 
 ---
 
-## 2. Ingress & WebFinger Multiplexing
+## 2. Ingress Routing
 
-The Fediverse relies on RFC 7033 WebFinger discovery (`/.well-known/webfinger?resource=acct:...`) to locate actors across domains. Because `danielpetty.com` hosts both a personal event stream actor and a Pixelfed photo instance, Caddy provides declarative ingress routing:
+Caddy has one site block for each domain. The Fediverse uses RFC 7033 WebFinger discovery (`/.well-known/webfinger?resource=acct:...`) to find actors. Each domain answers WebFinger for its own accounts, so Caddy needs no WebFinger route. The event stream answers for `@dan@danielpetty.com`. Pixelfed answers for its accounts on `pixelfed.danielpetty.com`.
 
 ### Routing Table
 
-| Hostname | Path / Query | Target Backend | Purpose |
+| Hostname | Path | Target Backend | Purpose |
 |---|---|---|---|
-| `danielpetty.com` | `/.well-known/webfinger?resource=*pixelfed*` | `pixelfed-app:80` | Routes Pixelfed federated lookups |
-| `danielpetty.com` | `/.well-known/webfinger` (default) | `event-stream:8000` | Routes `@dan@danielpetty.com` lookup |
-| `danielpetty.com` | `/.well-known/nodeinfo*` | `event-stream:8000` | NodeInfo 2.0 federation metadata |
-| `danielpetty.com` | `/users/dan*`, `/feed.*`, `/api/*`, `/` | `event-stream:8000` | Event stream and timeline UI |
-| `pixelfed.danielpetty.com` | `/storage/*`, `/media/*` | `pixelfed-app:80` | Static media caching (30-day immutable) |
+| `danielpetty.com` | `/*` | `event-stream:8000` | WebFinger, NodeInfo, ActivityPub actor and outbox, feeds, API and timeline UI |
+| `pixelfed.danielpetty.com` | `/storage/*`, `/media/*`, `/custom-emojis/*` | `pixelfed-app:80` | Static media caching (30-day immutable) |
 | `pixelfed.danielpetty.com` | `/*` | `pixelfed-app:80` | Pixelfed web app and federation API |
 
 ---
@@ -85,12 +82,12 @@ The Fediverse relies on RFC 7033 WebFinger discovery (`/.well-known/webfinger?re
 | `/notes/<id>` | HTML page with a `rel="alternate"` link to `/objects/<id>` | `url` of a micro-note. GitHub and RSS items have an off-site `url`. |
 
 ### Normalized Event Ingestion Pipeline
-The `ActivityHarvester` daemon polls external platforms at bounded intervals with exponential backoff and rate-limit awareness:
+The `ActivityHarvester` daemon polls external platforms at a fixed interval (`HARVEST_INTERVAL_SECONDS`, default 300):
 
 1. **GitHub Activity**:
    - Source: `https://api.github.com/users/dan-petty/events/public`
    - Events Tracked: `PushEvent` (branch, repository, link to the head commit; the API sends no commit messages), `PullRequestEvent` (actions `opened` and `merged` only: pull request number, repository, link to the pull request; the API sends no title), `ReleaseEvent` (version tags, release notes).
-   - Rate Limits: Honors `x-ratelimit-remaining` and optional `GITHUB_TOKEN`.
+   - Authentication: Sends the optional `GITHUB_TOKEN` when it is set.
 2. **RSS / Atom Feeds**:
    - Content feeds fetched with `httpx` (10 s timeout) and parsed via `feedparser`.
    - Entry deduplication using SHA-256 fingerprint of the entry canonical link.
