@@ -45,6 +45,19 @@ The service reads its settings from environment variables when it starts (`pydan
 | `HARVEST_INTERVAL_SECONDS` | integer, 60 or more | `300` | no | Time between two harvest runs. |
 | `EVENT_DB_PATH` | file path | `/data/events.db` | no | SQLite database file. |
 | `PIXELFED_URL` | `http` or `https` URL | none | no | Target of the Pixelfed link on the timeline page. With no value, the page shows no Pixelfed link. |
+| `METRICS_PORT` | integer, 1 to 65535 | `9090` | no | Port of the Prometheus metrics listener. |
+
+## Metrics
+
+The service serves Prometheus metrics at `/metrics` on port `METRICS_PORT` (default `9090`). The `start_http_server` listener of `prometheus-client` serves them. The lifespan starts the listener and stops it. The app port `8000` has no `/metrics` route, because the proxy sends each path of port 8000 to the app. No proxy routes port 9090, and Compose maps it to no host port.
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `event_stream_harvest_last_success_timestamp_seconds` | gauge | `source` | Unix time of the last good harvest of the source. A harvest that gets no new items is a good harvest. The value is `0` until the first good harvest. |
+| `event_stream_harvest_failures_total` | counter | `source` | Number of harvests of the source that failed: a GitHub status other than `200`, a GitHub body that is not JSON, an HTTP or network error, or a feed status of 400 or more. A failure does not change the timestamp. |
+| `event_stream_sse_clients` | gauge | none | Number of open streams on `/api/stream/events`. |
+
+The label `source` is `github` for the GitHub events. For each feed in `BLOG_RSS_URLS`, it is the host of the feed URL, so two feeds on one host share their series. When the service starts, each configured source exports its two series with the value `0`. Thus a source that never succeeds has a series. The client also exports `event_stream_harvest_failures_created` and its own process and Python series.
 
 ## Development & Testing
 
@@ -57,4 +70,7 @@ uv run ruff check .
 
 # Start local server
 APP_DOMAIN=localhost uv run uvicorn src.main:app --reload --port 8000
+
+# Read the metrics of the local server
+curl -s http://127.0.0.1:9090/metrics | grep '^event_stream_'
 ```

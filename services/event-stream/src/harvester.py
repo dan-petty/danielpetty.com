@@ -8,6 +8,7 @@ from typing import Any
 import feedparser
 import httpx
 
+from src import metrics
 from src.db import ActivityStore
 from src.models import ActivityItem
 
@@ -94,8 +95,18 @@ def _parse_github_event(event: dict[str, Any]) -> ActivityItem | None:
     )
 
 
+def _feed_source(feed_url: str) -> str:
+    """Return the source label of a feed: the host of its URL."""
+    return httpx.URL(feed_url).host
+
+
 class ActivityHarvester:
-    """Polls external public platforms and persists incoming activity events."""
+    """Polls external public platforms and persists incoming activity events.
+
+    Each harvest of a source sets the metrics of that source (src.metrics). A
+    harvest that completes sets the last success timestamp, also when it gets
+    no new items. A harvest that fails adds 1 to the failure counter.
+    """
 
     def __init__(
         self,
@@ -103,13 +114,25 @@ class ActivityHarvester:
         github_username: str | None = None,
         github_token: str | None = None,
         rss_urls: list[str] | None = None,
-        rss_transport: httpx.AsyncBaseTransport | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.store = store
         self.github_username = github_username
         self.github_token = github_token
         self.rss_urls = rss_urls or []
-        self.rss_transport = rss_transport
+        # The HTTP transport of each request. Tests give an httpx.MockTransport.
+        self.transport = transport
+        # Each configured source exports its series with the value 0 before its
+        # first harvest, so a source that never succeeds still has a series.
+        for source in self._sources():
+            metrics.HARVEST_LAST_SUCCESS.labels(source)
+            metrics.HARVEST_FAILURES.labels(source)
+
+    def _sources(self) -> list[str]:
+        """Return the source label of each configured source."""
+        sources = [metrics.GITHUB_SOURCE] if self.github_username else []
+        sources += [_feed_source(url.strip()) for url in self.rss_urls if url.strip()]
+        return sources
 
     async def harvest_github(self) -> int:
         """Fetch recent public GitHub events for user."""
@@ -122,14 +145,16 @@ class ActivityHarvester:
             headers["Authorization"] = f"token {self.github_token}"
 
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(timeout=10.0, transport=self.transport) as client:
                 resp = await client.get(url, headers=headers)
                 if resp.status_code != 200:
                     logger.warning("GitHub API returned status %d: %s", resp.status_code, resp.text)
+                    metrics.HARVEST_FAILURES.labels(metrics.GITHUB_SOURCE).inc()
                     return 0
                 events = resp.json()
         except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:
             logger.error("Failed to query GitHub events: %s", exc)
+            metrics.HARVEST_FAILURES.labels(metrics.GITHUB_SOURCE).inc()
             return 0
 
         new_count = 0
@@ -140,17 +165,19 @@ class ActivityHarvester:
                 if saved:
                     new_count += 1
 
+        metrics.HARVEST_LAST_SUCCESS.labels(metrics.GITHUB_SOURCE).set_to_current_time()
         return new_count
 
     async def harvest_rss(self) -> int:
         """Fetch and parse configured RSS/Atom feed entries."""
         new_count = 0
         async with httpx.AsyncClient(
-            timeout=10.0, follow_redirects=True, transport=self.rss_transport
+            timeout=10.0, follow_redirects=True, transport=self.transport
         ) as client:
             for feed_url in self.rss_urls:
                 if not feed_url.strip():
                     continue
+                source = _feed_source(feed_url.strip())
                 try:
                     resp = await client.get(feed_url.strip())
                     resp.raise_for_status()
@@ -176,8 +203,10 @@ class ActivityHarvester:
                         saved = await self.store.save_activity(item)
                         if saved:
                             new_count += 1
+                    metrics.HARVEST_LAST_SUCCESS.labels(source).set_to_current_time()
                 except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:
                     logger.error("Failed to harvest feed %s: %s", feed_url, exc)
+                    metrics.HARVEST_FAILURES.labels(source).inc()
 
         return new_count
 

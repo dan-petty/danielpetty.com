@@ -78,7 +78,7 @@ def _harvester(store: ActivityStore, feeds: dict[str, bytes], urls: list[str]) -
             raise httpx.ReadTimeout("timed out", request=request)
         return httpx.Response(200, content=body, headers={"Content-Type": "application/xml"})
 
-    return ActivityHarvester(store, rss_urls=urls, rss_transport=httpx.MockTransport(handler))
+    return ActivityHarvester(store, rss_urls=urls, transport=httpx.MockTransport(handler))
 
 
 async def test_rss_timeout_skips_feed_and_logs(
@@ -95,7 +95,7 @@ async def test_rss_timeout_skips_feed_and_logs(
         return httpx.Response(200, content=RSS_FEED)
 
     harvester = ActivityHarvester(
-        store, rss_urls=[SLOW_FEED, BLOG_FEED], rss_transport=httpx.MockTransport(handler)
+        store, rss_urls=[SLOW_FEED, BLOG_FEED], transport=httpx.MockTransport(handler)
     )
 
     with caplog.at_level(logging.ERROR, logger="src.harvester"):

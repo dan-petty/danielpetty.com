@@ -21,6 +21,7 @@ SETTING_NAMES = (
     "HARVEST_INTERVAL_SECONDS",
     "EVENT_DB_PATH",
     "PIXELFED_URL",
+    "METRICS_PORT",
 )
 BASE_ENV = {"APP_DOMAIN": "example.com", "ACTOR_NAME": "dan"}
 

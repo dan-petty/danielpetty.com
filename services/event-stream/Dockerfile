@@ -38,7 +38,8 @@ COPY src/ ./src/
 
 USER appuser
 
-EXPOSE 8000
+# 8000 is the app port. 9090 is the Prometheus metrics port, which no proxy routes.
+EXPOSE 8000 9090
 
 # On SIGTERM, uvicorn waits at most 20 s for open requests, then cancels them
 # and runs the lifespan shutdown. The pod grace period is 30 s, so this ends

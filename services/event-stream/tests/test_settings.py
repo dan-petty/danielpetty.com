@@ -62,6 +62,8 @@ def test_start_fails_without_app_domain() -> None:
         ("BLOG_RSS_URLS", "http://example.com/feed.xml"),
         ("BLOG_RSS_URLS", "https://example.com/feed.xml,ftp://example.com/feed.xml"),
         ("PIXELFED_URL", "javascript:alert(1)"),
+        ("METRICS_PORT", "0"),
+        ("METRICS_PORT", "65536"),
     ],
 )
 def test_start_fails_with_value_that_is_not_valid(name: str, value: str) -> None:
@@ -97,6 +99,7 @@ def test_empty_values_use_the_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert settings.ACTOR_NAME == "dan"
     assert settings.HARVEST_INTERVAL_SECONDS == 300
+    assert settings.METRICS_PORT == 9090
     assert settings.BLOG_RSS_URLS == []
     assert settings.PIXELFED_URL is None
     assert settings.GITHUB_TOKEN.get_secret_value() == ""
@@ -127,8 +130,10 @@ def test_tokens_are_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_readme_settings_table_lists_each_setting() -> None:
     """The README table has one row for each setting, and marks only the required ones."""
+    text = README.read_text(encoding="utf-8")
+    section = text.split("\n## Settings\n", 1)[1].split("\n## ", 1)[0]
     rows = {}
-    for line in README.read_text(encoding="utf-8").splitlines():
+    for line in section.splitlines():
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
         if line.startswith("| `") and len(cells) >= 4:
             rows[cells[0].strip("`")] = cells
