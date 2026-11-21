@@ -1,12 +1,22 @@
-# Build stage using uv
+# Build stage: install the dependencies from uv.lock with a pinned uv.
+# This follows https://docs.astral.sh/uv/guides/integration/docker/
 FROM python:3.13-slim AS builder
 
-WORKDIR /app
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /bin/uv
 
-COPY pyproject.toml .
-RUN uv venv /opt/venv && \
-    uv pip install --no-cache -r pyproject.toml
+# Compile bytecode at build time. Copy packages out of the cache mount,
+# because the cache is on a different file system. Use the Python of this
+# image, which is the same interpreter as in the runtime stage.
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=0
+
+WORKDIR /app
+
+# --locked stops the build when uv.lock does not agree with pyproject.toml.
+COPY pyproject.toml uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-install-project
 
 # Final runtime image
 FROM python:3.13-slim AS runner
@@ -18,8 +28,9 @@ RUN groupadd -g 1001 appgroup && \
     mkdir -p /data && \
     chown -R appuser:appgroup /data
 
-COPY --from=builder /opt/venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH" \
+# Keep the build path: the scripts in .venv/bin start /app/.venv/bin/python.
+COPY --from=builder /app/.venv /app/.venv
+ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     EVENT_DB_PATH=/data/events.db
 
