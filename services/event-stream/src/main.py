@@ -1,8 +1,7 @@
-"""FastAPI application for danielpetty.com event stream and ActivityPub actor."""
+"""FastAPI application for the personal event stream and ActivityPub actor."""
 
 import asyncio
 import logging
-import os
 import secrets
 import sqlite3
 from collections.abc import AsyncGenerator
@@ -11,10 +10,11 @@ from pathlib import Path
 from typing import Annotated
 
 import anyio
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, Security
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Security
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from src.activitypub import (
@@ -27,24 +27,26 @@ from src.activitypub import (
 )
 from src.db import ActivityStore
 from src.harvester import ActivityHarvester
-from src.html_pages import build_note_page
 from src.models import ActivityItem, NoteCreateRequest
 from src.security import ContentSecurityPolicyMiddleware
+from src.settings import Settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("event-stream")
 
-# Configuration from environment
-DOMAIN = os.getenv("APP_DOMAIN", "danielpetty.com")
-ACTOR = os.getenv("ACTOR_NAME", "dan")
-DISPLAY_NAME = os.getenv("DISPLAY_NAME", "Daniel Petty")
-SUMMARY = os.getenv("SUMMARY", "Personal public internet activity stream and federated notes")
-GITHUB_USER = os.getenv("GITHUB_USERNAME", "dan-petty")
-GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
-BLOG_RSS = [url.strip() for url in os.getenv("BLOG_RSS_URLS", "").split(",") if url.strip()]
-HARVEST_INTERVAL = int(os.getenv("HARVEST_INTERVAL_SECONDS", "300"))
-DB_PATH = os.getenv("EVENT_DB_PATH", "/data/events.db")
-NOTE_API_KEY = os.getenv("NOTE_API_KEY", "")
+# Settings from the environment. A missing APP_DOMAIN or a value that is not
+# valid stops the start here, before the app publishes a URL.
+settings = Settings()
+DOMAIN = settings.APP_DOMAIN
+ACTOR = settings.ACTOR_NAME
+DISPLAY_NAME = settings.DISPLAY_NAME
+SUMMARY = settings.SUMMARY
+GITHUB_USER = settings.GITHUB_USERNAME
+PIXELFED_URL = settings.PIXELFED_URL
+BLOG_RSS = [str(url) for url in settings.BLOG_RSS_URLS]
+HARVEST_INTERVAL = settings.HARVEST_INTERVAL_SECONDS
+DB_PATH = settings.EVENT_DB_PATH
+NOTE_API_KEY = settings.NOTE_API_KEY
 
 # The Cloudflare edge stops a proxied request that sends no data for 125 s.
 STREAM_PING_SECONDS = 15
@@ -55,7 +57,9 @@ STREAM_SHUTDOWN_GRACE_SECONDS = 5
 READY_TIMEOUT_SECONDS = 1.0
 
 store = ActivityStore(DB_PATH)
-harvester = ActivityHarvester(store, GITHUB_USER, GITHUB_TOKEN, BLOG_RSS)
+harvester = ActivityHarvester(
+    store, GITHUB_USER, settings.GITHUB_TOKEN.get_secret_value(), BLOG_RSS
+)
 
 
 async def _background_harvest_loop() -> None:
@@ -86,7 +90,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
 
 app = FastAPI(
-    title="danielpetty.com Event Stream",
+    title=f"{DOMAIN} Event Stream",
     description="Personal public internet activity stream and ActivityPub actor",
     version="0.1.0",
     lifespan=lifespan,
@@ -96,6 +100,11 @@ app.add_middleware(ContentSecurityPolicyMiddleware)
 STATIC_DIR = Path(__file__).parent / "static"
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+# Jinja2 escapes each value in a .html template, so text from a setting or a
+# note cannot become markup. The templates have no inline script or style.
+TEMPLATES_DIR = Path(__file__).parent / "templates"
+templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 
 @app.get("/healthz")
@@ -194,12 +203,18 @@ async def get_activity(item_id: str) -> JSONResponse:
 
 
 @app.get("/notes/{item_id}", response_class=HTMLResponse)
-async def get_note_page(item_id: str) -> HTMLResponse:
-    """HTML page at the url of a note. Only notes have a url on this domain."""
+async def get_note_page(request: Request, item_id: str) -> HTMLResponse:
+    """HTML page at the url of a note. Only notes have a url on this domain.
+
+    The `id` of the Note gives the ActivityStreams form at /objects/<id>. The
+    alternate link of the page lets a Fediverse server that loads the page
+    find the Note object.
+    """
     item = await _get_item_or_404(item_id)
     if item.source != "note":
         raise HTTPException(status_code=404, detail="Note not found")
-    return HTMLResponse(build_note_page(DOMAIN, ACTOR, item))
+    note_id = build_note(DOMAIN, ACTOR, item)["id"]
+    return templates.TemplateResponse(request, "note.html", {"item": item, "note_id": note_id})
 
 
 @app.get("/api/activities")
@@ -285,11 +300,12 @@ def require_note_key(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Security(note_bearer)],
 ) -> None:
     """Accept a note write only with the NOTE_API_KEY bearer token."""
-    if not NOTE_API_KEY:
+    key = NOTE_API_KEY.get_secret_value()
+    if not key:
         # 503, not 401: no client token can succeed until the operator sets the key.
         raise HTTPException(status_code=503, detail="Note writes are disabled")
     if credentials is None or not secrets.compare_digest(
-        credentials.credentials.encode(), NOTE_API_KEY.encode()
+        credentials.credentials.encode(), key.encode()
     ):
         raise HTTPException(
             status_code=401,
@@ -318,9 +334,13 @@ async def create_note(request: NoteCreateRequest) -> ActivityItem:
 
 
 @app.get("/", response_class=HTMLResponse)
-async def index() -> Response:
-    """Serve personal event stream web interface."""
-    index_file = STATIC_DIR / "index.html"
-    if index_file.exists():
-        return FileResponse(index_file)
-    return HTMLResponse("<h1>danielpetty.com</h1><p>Personal Fediverse Event Stream</p>")
+async def index(request: Request) -> HTMLResponse:
+    """Serve the timeline page. The settings give the handle, the names and the links."""
+    context = {
+        "actor": ACTOR,
+        "domain": DOMAIN,
+        "display_name": DISPLAY_NAME,
+        "github_username": GITHUB_USER,
+        "pixelfed_url": PIXELFED_URL,
+    }
+    return templates.TemplateResponse(request, "index.html", context)

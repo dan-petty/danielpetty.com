@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import httpx
 import pytest
 
-from src.main import STATIC_DIR, app
+from src.main import TEMPLATES_DIR, app
 from src.security import CONTENT_SECURITY_POLICY
 
 
@@ -88,16 +88,17 @@ def test_policy_blocks_inline_code_and_unknown_origins() -> None:
     assert "*" not in CONTENT_SECURITY_POLICY.split()
 
 
-def test_index_page_loads_only_what_the_policy_allows() -> None:
-    """The timeline page has no inline code and loads only from allowed origins."""
+@pytest.mark.parametrize("template", ["index.html", "note.html"])
+def test_page_templates_load_only_what_the_policy_allows(template: str) -> None:
+    """Each page has no inline code and loads only from allowed origins."""
     scan = _PageScan()
-    scan.feed(Path(STATIC_DIR / "index.html").read_text(encoding="utf-8"))
+    scan.feed(Path(TEMPLATES_DIR / template).read_text(encoding="utf-8"))
     directives = _directives(CONTENT_SECURITY_POLICY)
     default = directives["default-src"]
 
     assert scan.inline_scripts == 0
     assert scan.style_elements == 0
     assert scan.inline_attributes == []
-    assert scan.script_origins == {"'self'"}
+    assert scan.script_origins <= {"'self'"}
     assert scan.script_origins <= set(directives.get("script-src", default))
     assert scan.stylesheet_origins <= set(directives.get("style-src", default))

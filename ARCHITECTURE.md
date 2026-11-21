@@ -82,7 +82,7 @@ Caddy has one site block for each domain. The Fediverse uses RFC 7033 WebFinger 
 | `/notes/<id>` | HTML page with a `rel="alternate"` link to `/objects/<id>` | `url` of a micro-note. GitHub and RSS items have an off-site `url`. |
 
 ### Normalized Event Ingestion Pipeline
-The `ActivityHarvester` daemon polls external platforms at a fixed interval (`HARVEST_INTERVAL_SECONDS`, default 300):
+The `ActivityHarvester` daemon polls external platforms at a fixed interval (`HARVEST_INTERVAL_SECONDS`, default 300, 60 or more):
 
 1. **GitHub Activity**:
    - Source: `https://api.github.com/users/dan-petty/events/public`
@@ -147,4 +147,4 @@ Provides fast in-memory key-value caching, session state, and the queue backbone
 4. **Bounded Input Truncation**: Harvester content buffers are capped at 500 characters to prevent database bloat and memory exhaustion.
 5. **Automated Backups**: Backups retain 14 days of compressed PostgreSQL dumps and SQLite database snapshots.
 6. **Content-Security-Policy**: The `event-stream` app sets the policy on each of its own responses (`src/security.py`). Thus the policy holds behind Caddy, behind Traefik on k3s, or with no proxy. Caddy does not set the policy, so Pixelfed does not get it. The policy allows scripts and styles from the same origin only, plus the Google Fonts stylesheet and font origins. It allows no inline script or style.
-7. **Output Escaping**: The timeline puts activity text into the page with `textContent` only, and it makes a link only for an `http:` or `https:` URL. The ActivityPub Note escapes the title, content and URL before it puts them into its HTML `content`.
+7. **Output Escaping**: The timeline puts activity text into the page with `textContent` only, and it makes a link only for an `http:` or `https:` URL. The ActivityPub Note escapes the title, content and URL before it puts them into its HTML `content`. Jinja2 templates with autoescape render the timeline page and the note page, so a setting or a note cannot add markup to them.

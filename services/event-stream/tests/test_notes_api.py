@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from src import main
 from src.db import ActivityStore
@@ -35,7 +36,7 @@ def test_unset_key_rejects_write_and_stores_nothing(
     headers: dict[str, str],
 ) -> None:
     """Without NOTE_API_KEY the service refuses every note write."""
-    monkeypatch.setattr(main, "NOTE_API_KEY", "")
+    monkeypatch.setattr(main, "NOTE_API_KEY", SecretStr(""))
 
     response = client.post("/api/notes", json=NOTE, headers=headers)
 
@@ -61,7 +62,7 @@ def test_missing_or_wrong_token_returns_401_and_stores_nothing(
     headers: dict[str, str | bytes],
 ) -> None:
     """With NOTE_API_KEY set, a write without the correct bearer token fails."""
-    monkeypatch.setattr(main, "NOTE_API_KEY", KEY)
+    monkeypatch.setattr(main, "NOTE_API_KEY", SecretStr(KEY))
 
     response = client.post("/api/notes", json=NOTE, headers=headers)
 
@@ -74,7 +75,7 @@ def test_key_in_body_does_not_authenticate(
     client: TestClient, store: ActivityStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The service reads the key only from the Authorization header."""
-    monkeypatch.setattr(main, "NOTE_API_KEY", KEY)
+    monkeypatch.setattr(main, "NOTE_API_KEY", SecretStr(KEY))
 
     response = client.post("/api/notes", json={**NOTE, "api_key": KEY})
 
@@ -86,7 +87,7 @@ def test_correct_token_creates_note(
     client: TestClient, store: ActivityStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """With the correct bearer token the service stores the note."""
-    monkeypatch.setattr(main, "NOTE_API_KEY", KEY)
+    monkeypatch.setattr(main, "NOTE_API_KEY", SecretStr(KEY))
 
     response = client.post("/api/notes", json=NOTE, headers={"Authorization": f"Bearer {KEY}"})
 
