@@ -75,6 +75,7 @@ cp pixelfed.env.example pixelfed.env
 - `DB_PASSWORD`: Set a secure PostgreSQL database password.
 - `ADMIN_EMAIL`: Email for Let's Encrypt TLS certificate notifications.
 - `GITHUB_TOKEN`: (Optional) GitHub Personal Access Token to avoid unauthenticated rate limits.
+- `NOTE_API_KEY`: Bearer token for `POST /api/notes`. While it is empty, the service refuses note writes.
 
 `pixelfed.env` holds the Pixelfed settings (Laravel `.env`). Keep `APP_KEY` empty. Docker Compose mounts the file at `/var/www/.env` in the Pixelfed containers.
 

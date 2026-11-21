@@ -71,6 +71,7 @@ services:
       SUMMARY: ${EVENT_STREAM_SUMMARY:-Personal public internet activity stream}
       GITHUB_USERNAME: ${GITHUB_USERNAME:-dan-petty}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      NOTE_API_KEY: ${NOTE_API_KEY:-}
       BLOG_RSS_URLS: ${BLOG_RSS_URLS:-}
       HARVEST_INTERVAL_SECONDS: ${HARVEST_INTERVAL_SECONDS:-300}
       EVENT_DB_PATH: ${EVENT_DB_PATH:-/data/events.db}
