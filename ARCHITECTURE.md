@@ -16,7 +16,7 @@ This document describes the architectural layout, communication flows, protocols
        ┌─────────────────────────────────────────────────────────────────┐
        │                   Caddy Edge Ingress Gateway                    │
        │  • Automatic TLS (Let's Encrypt / ZeroSSL)                      │
-       │  • Security Headers (HSTS, CSP, X-Frame-Options)                │
+       │  • Security Headers (HSTS, X-Frame-Options)                     │
        │  • WebFinger Smart Multiplexing                                 │
        └───────────────┬─────────────────────────────────┬───────────────┘
                        │                                 │
@@ -138,3 +138,5 @@ Provides fast in-memory key-value caching, session state, and the queue backbone
 3. **Scoped Secrets**: The Pixelfed containers read only `pixelfed.env` (mounted at `/var/www/.env`, which holds the generated `APP_KEY`) and the database credentials. They do not get the stack `.env` file, so the Event Stream `GITHUB_TOKEN` stays out of Pixelfed.
 4. **Bounded Input Truncation**: Harvester content buffers are capped at 500 characters to prevent database bloat and memory exhaustion.
 5. **Automated Backups**: Backups retain 14 days of compressed PostgreSQL dumps and SQLite database snapshots.
+6. **Content-Security-Policy**: The `event-stream` app sets the policy on each of its own responses (`src/security.py`). Thus the policy holds behind Caddy, behind Traefik on k3s, or with no proxy. Caddy does not set the policy, so Pixelfed does not get it. The policy allows scripts and styles from the same origin only, plus the Google Fonts stylesheet and font origins. It allows no inline script or style.
+7. **Output Escaping**: The timeline puts activity text into the page with `textContent` only, and it makes a link only for an `http:` or `https:` URL. The ActivityPub Note escapes the title, content and URL before it puts them into its HTML `content`.

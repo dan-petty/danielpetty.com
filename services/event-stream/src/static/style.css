@@ -175,6 +175,12 @@ header {
   100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
 }
 
+.activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
 .activity-card {
   background: var(--bg-card);
   backdrop-filter: blur(12px);

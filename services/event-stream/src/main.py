@@ -24,6 +24,7 @@ from src.db import ActivityStore
 from src.harvester import ActivityHarvester
 from src.html_pages import build_note_page
 from src.models import ActivityItem, NoteCreateRequest
+from src.security import ContentSecurityPolicyMiddleware
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("event-stream")
@@ -77,6 +78,7 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+app.add_middleware(ContentSecurityPolicyMiddleware)
 
 STATIC_DIR = Path(__file__).parent / "static"
 if STATIC_DIR.exists():

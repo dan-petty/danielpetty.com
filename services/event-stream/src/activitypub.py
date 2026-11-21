@@ -1,5 +1,6 @@
 """ActivityPub and ActivityStreams 2.0 generation logic."""
 
+import html
 from typing import Any
 
 from src.models import ActivityItem, WebFingerLink, WebFingerResponse
@@ -51,6 +52,10 @@ def format_activity_object(domain: str, actor: str, item: ActivityItem) -> dict[
     """Convert an ActivityItem into an ActivityStreams Note object."""
     obj_id = f"https://{domain}/objects/{item.id}"
     actor_uri = f"https://{domain}/users/{actor}"
+    # The Note content is HTML. Escape the outside text so that readers show it as text.
+    title = html.escape(item.title)
+    content = html.escape(item.content)
+    url = html.escape(item.url)
     return {
         "id": obj_id,
         "type": "Note",
@@ -58,7 +63,7 @@ def format_activity_object(domain: str, actor: str, item: ActivityItem) -> dict[
         "published": item.published_at,
         "to": ["https://www.w3.org/ns/activitystreams#Public"],
         "name": item.title,
-        "content": f"<p>{item.title}</p><p>{item.content}</p><p><a href=\"{item.url}\">{item.url}</a></p>",
+        "content": f'<p>{title}</p><p>{content}</p><p><a href="{url}">{url}</a></p>',
         "url": item.url,
         "tag": [{"type": "Hashtag", "name": f"#{tag}"} for tag in item.tags],
     }

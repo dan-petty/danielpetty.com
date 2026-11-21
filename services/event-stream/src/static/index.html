@@ -44,7 +44,7 @@
           </div>
         </div>
 
-        <div id="activityContainer" style="display: flex; flex-direction: column; gap: 1rem;">
+        <div id="activityContainer" class="activity-list">
           <div class="activity-card" id="loadingCard">
             <div class="card-top">
               <span class="source-badge">System</span>
@@ -62,92 +62,6 @@
     </footer>
   </div>
 
-  <script>
-    const container = document.getElementById('activityContainer');
-    const handleBadge = document.getElementById('handleBadge');
-
-    handleBadge.addEventListener('click', () => {
-      navigator.clipboard.writeText('@dan@danielpetty.com').then(() => {
-        const originalText = handleBadge.innerHTML;
-        handleBadge.innerHTML = '<span>Copied to clipboard!</span>';
-        setTimeout(() => { handleBadge.innerHTML = originalText; }, 2000);
-      });
-    });
-
-    function formatTime(isoStr) {
-      if (!isoStr) return '';
-      try {
-        const date = new Date(isoStr);
-        return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-      } catch {
-        return isoStr;
-      }
-    }
-
-    function renderCard(item) {
-      const card = document.createElement('article');
-      card.className = 'activity-card';
-      card.id = `card-${item.id}`;
-
-      const sourceClass = ['github', 'pixelfed', 'blog', 'note'].includes(item.source) ? item.source : 'github';
-      const tagsHtml = (item.tags || []).map(t => `<span class="tag-pill">#${t}</span>`).join('');
-
-      card.innerHTML = `
-        <div class="card-top">
-          <span class="source-badge ${sourceClass}">${item.source}</span>
-          <time class="time-ago" datetime="${item.published_at}">${formatTime(item.published_at)}</time>
-        </div>
-        <h3 class="activity-title">
-          <a href="${item.url}" target="_blank" rel="noopener noreferrer">${item.title}</a>
-        </h3>
-        <p class="activity-content">${item.content || ''}</p>
-        <div class="card-tags">${tagsHtml}</div>
-      `;
-      return card;
-    }
-
-    async function loadActivities() {
-      try {
-        const res = await fetch('/api/activities?limit=25');
-        const data = await res.json();
-        container.innerHTML = '';
-        if (data.length === 0) {
-          container.innerHTML = `
-            <div class="activity-card">
-              <div class="card-top">
-                <span class="source-badge">Node</span>
-                <span class="time-ago">Initialized</span>
-              </div>
-              <h3 class="activity-title">Event Stream Initialized</h3>
-              <p class="activity-content">The harvester is standing by. Public GitHub commits and federated updates will appear here automatically.</p>
-            </div>
-          `;
-          return;
-        }
-        data.forEach(item => container.appendChild(renderCard(item)));
-      } catch (err) {
-        console.error('Error fetching activities:', err);
-      }
-    }
-
-    function setupSSE() {
-      if (!window.EventSource) return;
-      const evtSource = new EventSource('/api/stream/events');
-      evtSource.onmessage = function(e) {
-        try {
-          const item = JSON.parse(e.data);
-          if (item && item.id && !document.getElementById(`card-${item.id}`)) {
-            const card = renderCard(item);
-            container.insertBefore(card, container.firstChild);
-          }
-        } catch (err) {
-          console.debug('SSE packet:', e.data);
-        }
-      };
-    }
-
-    loadActivities();
-    setupSSE();
-  </script>
+  <script src="/static/app.js"></script>
 </body>
 </html>
