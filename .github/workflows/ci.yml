@@ -22,14 +22,11 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Set up Python
-        run: uv python install 3.12
-
       - name: Run Ruff Linter
-        run: uv run --extra dev ruff check .
+        run: uv run --locked --extra dev ruff check .
 
       - name: Run Pytest Test Suite
-        run: uv run --extra dev pytest
+        run: uv run --locked --extra dev pytest
 
   validate-docker-compose:
     name: Validate Docker Compose Config
@@ -45,3 +42,9 @@ jobs:
 
       - name: Validate Compose File Syntax
         run: docker compose config --quiet
+
+      - name: Build Event Stream Image
+        run: docker compose build event-stream
+
+      - name: Pull Service Images
+        run: docker compose pull --ignore-buildable
