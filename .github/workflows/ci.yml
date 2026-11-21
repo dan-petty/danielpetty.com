@@ -112,10 +112,24 @@ jobs:
         with:
           scan-type: image
           image-ref: ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
-          scanners: vuln,secret
+          scanners: vuln
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+
+      # Trivy applies the severity filter to secrets too, and it rates a
+      # private key HIGH. This step has no severity filter, so each secret
+      # stops the job. A secret scan needs no vulnerability database, so the
+      # step uses no database cache.
+      - name: Scan image for secrets
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
+          scanners: secret
+          exit-code: '1'
+          skip-setup-trivy: true
+          cache: 'false'
 
       - name: Log in to GHCR
         if: github.ref == 'refs/heads/main' && steps.filter.outputs.event-stream == 'true'
