@@ -35,7 +35,7 @@ graph TD
     
     subgraph "danielpetty.com Container Stack"
         Caddy -->|"/.well-known/webfinger (dan) & /"| EventStream["Event Stream Service (FastAPI)"]
-        Caddy -->|"pixelfed.danielpetty.com & /storage/*"| PixelfedApp["Pixelfed App (FPM/Nginx)"]
+        Caddy -->|"pixelfed.danielpetty.com & /storage/*"| PixelfedApp["Pixelfed App (PHP / Apache)"]
         
         subgraph "Personal Event Stream"
             EventStream --> Harvester["Activity Harvester (GitHub / RSS / Notes)"]
@@ -64,41 +64,40 @@ graph TD
   - `pixelfed.danielpetty.com`
 
 ### 2. Configuration
-Copy the example environment configuration and configure your secrets:
+Copy the two example configuration files:
 
 ```bash
 cp .env.example .env
+cp pixelfed.env.example pixelfed.env
 ```
 
-Ensure you update:
+`.env` holds the stack settings. Update these values:
 - `DB_PASSWORD`: Set a secure PostgreSQL database password.
 - `ADMIN_EMAIL`: Email for Let's Encrypt TLS certificate notifications.
 - `GITHUB_TOKEN`: (Optional) GitHub Personal Access Token to avoid unauthenticated rate limits.
 
-### 3. Initialize Pixelfed & Database
-Run the automated bootstrap script to start the database, generate Laravel keys, run migrations, and optimize caches:
+`pixelfed.env` holds the Pixelfed settings (Laravel `.env`). Keep `APP_KEY` empty. Docker Compose mounts the file at `/var/www/.env` in the Pixelfed containers.
 
-```bash
-make setup-pixelfed
-```
-
-Once migrations finish, create your initial admin account:
-
-```bash
-docker compose exec pixelfed-app php artisan user:create
-```
-
-### 4. Start the Full Stack
+### 3. Start the Full Stack
 Launch all services in the background:
 
 ```bash
 make up
 ```
 
-Verify service health:
+On the first start, `pixelfed-app` generates `APP_KEY`, writes it into `pixelfed.env` and runs the database migrations. Keep a copy of `pixelfed.env` with your backups.
+
+Verify service health. `pixelfed-app` shows `healthy` when the first-time setup is complete:
 
 ```bash
 make status
+```
+
+### 4. Create the Pixelfed Admin Account
+Create your initial admin account. The command asks for the account details. Answer `yes` to make the account an admin:
+
+```bash
+docker compose exec -u www-data pixelfed-app php artisan user:create
 ```
 
 ---

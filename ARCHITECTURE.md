@@ -22,7 +22,7 @@ This document describes the architectural layout, communication flows, protocols
                        │                                 │
         ┌──────────────▼──────────────┐   ┌──────────────▼──────────────┐
         │        event-stream         │   │         pixelfed-app        │
-        │    (FastAPI / Python 3.13)  │   │  (PHP 8.4-FPM / Nginx Proxy)│
+        │    (FastAPI / Python 3.13)  │   │      (PHP 8.4 / Apache)     │
         │                             │   │                             │
         │  • WebFinger & NodeInfo     │   │  • ActivityPub Media Engine │
         │  • ActivityPub Outbox       │   │  • Photo Sharing Web & API  │
@@ -134,5 +134,6 @@ Provides fast in-memory key-value caching, session state, and the queue backbone
 
 1. **Non-Root Containers**: Services run as dedicated unprivileged users (`appuser` with UID 1001 in `event-stream`).
 2. **Network Isolation**: All internal container communications occur on the isolated Docker bridge network `fediverse-net`. Only Caddy binds to external host ports 80 and 443.
-3. **Bounded Input Truncation**: Harvester content buffers are capped at 500 characters to prevent database bloat and memory exhaustion.
-4. **Automated Backups**: Backups retain 14 days of compressed PostgreSQL dumps and SQLite database snapshots.
+3. **Scoped Secrets**: The Pixelfed containers read only `pixelfed.env` (mounted at `/var/www/.env`, which holds the generated `APP_KEY`) and the database credentials. They do not get the stack `.env` file, so the Event Stream `GITHUB_TOKEN` stays out of Pixelfed.
+4. **Bounded Input Truncation**: Harvester content buffers are capped at 500 characters to prevent database bloat and memory exhaustion.
+5. **Automated Backups**: Backups retain 14 days of compressed PostgreSQL dumps and SQLite database snapshots.

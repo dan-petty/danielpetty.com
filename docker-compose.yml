@@ -2,6 +2,32 @@
 # danielpetty.com — Container Stack Orchestration
 # ==============================================================================
 
+# ------------------------------------------------------------------------------
+# Shared Pixelfed Settings (pixelfed-app, pixelfed-worker, pixelfed-scheduler)
+# ------------------------------------------------------------------------------
+# Laravel reads pixelfed.env, mounted writable at /var/www/.env. On the first
+# start, the image entrypoint writes APP_KEY into that file and runs the
+# migrations. The values below come from the stack .env: Caddy reads the same
+# PIXELFED_DOMAIN, and pixelfed-db reads the same DB_* values.
+x-pixelfed: &pixelfed
+  image: ghcr.io/jippi/docker-pixelfed:v0.15.2-docker0-apache-8.4-bookworm
+  restart: unless-stopped
+  environment:
+    APP_DOMAIN: "${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
+    APP_URL: "https://${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
+    ADMIN_DOMAIN: "${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
+    SESSION_DOMAIN: "${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
+    DB_DATABASE: ${DB_DATABASE:-pixelfed}
+    DB_USERNAME: ${DB_USERNAME:-pixelfed}
+    DB_PASSWORD: ${DB_PASSWORD}
+  volumes:
+    - type: bind
+      source: ./pixelfed.env
+      target: /var/www/.env
+    - pixelfed_storage:/var/www/storage
+  networks:
+    - fediverse-net
+
 services:
   # ----------------------------------------------------------------------------
   # Edge Gateway & Reverse Proxy (Automatic HTTPS via Let's Encrypt)
@@ -63,80 +89,47 @@ services:
   # Pixelfed Web Application & Federation API
   # ----------------------------------------------------------------------------
   pixelfed-app:
-    image: ghcr.io/jippi/docker-pixelfed:v0.12.7-nginx
+    <<: *pixelfed
     container_name: pixelfed-app
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      APP_NAME: "${PIXELFED_APP_NAME:-Daniel Petty Photos}"
-      APP_URL: "https://${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
-      APP_DOMAIN: "${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
-      ADMIN_DOMAIN: "${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
-      SESSION_DOMAIN: "${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
-      DB_CONNECTION: pgsql
-      DB_HOST: pixelfed-db
-      DB_PORT: 5432
-      DB_DATABASE: ${DB_DATABASE:-pixelfed}
-      DB_USERNAME: ${DB_USERNAME:-pixelfed}
-      DB_PASSWORD: ${DB_PASSWORD}
-      REDIS_HOST: pixelfed-redis
-      REDIS_PORT: 6379
-      ACTIVITY_PUB: "true"
-      FEDERATION_ENABLED: "true"
-    volumes:
-      - pixelfed_storage:/var/www/storage
     depends_on:
       pixelfed-db:
         condition: service_healthy
       pixelfed-redis:
         condition: service_healthy
-    networks:
-      - fediverse-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --output /dev/null --header 'Host: ${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}' http://localhost/api/service/health-check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
 
   # ----------------------------------------------------------------------------
   # Pixelfed Background Worker (Laravel Horizon Queue)
   # ----------------------------------------------------------------------------
   pixelfed-worker:
-    image: ghcr.io/jippi/docker-pixelfed:v0.12.7-nginx
+    <<: *pixelfed
     container_name: pixelfed-worker
-    restart: unless-stopped
-    command: ["php", "artisan", "horizon"]
-    env_file:
-      - .env
-    environment:
-      APP_URL: "https://${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
-      DB_CONNECTION: pgsql
-      DB_HOST: pixelfed-db
-      REDIS_HOST: pixelfed-redis
-    volumes:
-      - pixelfed_storage:/var/www/storage
+    command: ["gosu", "www-data", "php", "artisan", "horizon"]
+    stop_signal: SIGTERM
     depends_on:
       - pixelfed-app
-    networks:
-      - fediverse-net
+    healthcheck:
+      test: ["CMD-SHELL", "gosu www-data php artisan horizon:status | grep running"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
 
   # ----------------------------------------------------------------------------
   # Pixelfed Periodic Task Scheduler (Cron)
   # ----------------------------------------------------------------------------
   pixelfed-scheduler:
-    image: ghcr.io/jippi/docker-pixelfed:v0.12.7-nginx
+    <<: *pixelfed
     container_name: pixelfed-scheduler
-    restart: unless-stopped
-    command: ["/bin/sh", "-c", "while true; do php artisan schedule:run --verbose --no-interaction; sleep 60; done"]
-    env_file:
-      - .env
-    environment:
-      APP_URL: "https://${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
-      DB_CONNECTION: pgsql
-      DB_HOST: pixelfed-db
-      REDIS_HOST: pixelfed-redis
-    volumes:
-      - pixelfed_storage:/var/www/storage
+    command: ["gosu", "www-data", "php", "artisan", "schedule:work"]
+    stop_signal: SIGTERM
     depends_on:
       - pixelfed-app
-    networks:
-      - fediverse-net
 
   # ----------------------------------------------------------------------------
   # Pixelfed Database (PostgreSQL 16)

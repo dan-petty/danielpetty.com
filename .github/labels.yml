@@ -93,3 +93,8 @@
 - name: "budget/borrowed"
   color: "B60205"
   description: "Agent opening beyond the quota allowance; counts as debt until closed"
+
+# ── Scope labels: one per area of this repository ────────────────────────────
+- name: "scope/pixelfed"
+  color: "C5DEF5"
+  description: "Pixelfed services: image, configuration and first-time setup"
