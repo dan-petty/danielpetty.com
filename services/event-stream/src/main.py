@@ -12,9 +12,17 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from src.activitypub import build_actor, build_nodeinfo, build_outbox, build_webfinger
+from src.activitypub import (
+    build_actor,
+    build_create_activity,
+    build_nodeinfo,
+    build_note,
+    build_outbox,
+    build_webfinger,
+)
 from src.db import ActivityStore
 from src.harvester import ActivityHarvester
+from src.html_pages import build_note_page
 from src.models import ActivityItem, NoteCreateRequest
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -133,6 +141,39 @@ async def get_outbox(actor_name: str, limit: int = Query(50, ge=1, le=100)) -> J
     total = await store.count()
     data = build_outbox(DOMAIN, ACTOR, items, total)
     return JSONResponse(content=data, media_type="application/activity+json")
+
+
+async def _get_item_or_404(item_id: str) -> ActivityItem:
+    """Return the stored item with this id, or raise 404."""
+    item = await store.get_by_id(item_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Activity not found")
+    return item
+
+
+@app.get("/objects/{item_id}")
+async def get_object(item_id: str) -> JSONResponse:
+    """ActivityStreams Note at the id that the outbox gives each object."""
+    item = await _get_item_or_404(item_id)
+    data = build_note(DOMAIN, ACTOR, item)
+    return JSONResponse(content=data, media_type="application/activity+json")
+
+
+@app.get("/activities/{item_id}")
+async def get_activity(item_id: str) -> JSONResponse:
+    """ActivityStreams Create activity at the id that the outbox gives each activity."""
+    item = await _get_item_or_404(item_id)
+    data = build_create_activity(DOMAIN, ACTOR, item)
+    return JSONResponse(content=data, media_type="application/activity+json")
+
+
+@app.get("/notes/{item_id}", response_class=HTMLResponse)
+async def get_note_page(item_id: str) -> HTMLResponse:
+    """HTML page at the url of a note. Only notes have a url on this domain."""
+    item = await _get_item_or_404(item_id)
+    if item.source != "note":
+        raise HTTPException(status_code=404, detail="Note not found")
+    return HTMLResponse(build_note_page(DOMAIN, ACTOR, item))
 
 
 @app.get("/api/activities")

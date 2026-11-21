@@ -27,24 +27,22 @@ def build_webfinger(domain: str, actor: str) -> WebFingerResponse:
 
 
 def build_actor(domain: str, actor: str, display_name: str, summary: str) -> dict[str, Any]:
-    """Generate W3C ActivityPub Person actor representation."""
+    """Generate W3C ActivityStreams Person actor representation.
+
+    The actor cannot be followed: there is no inbox, no followers collection and
+    no signing key. Thus it shows no inbox, followers or following link, and
+    remote servers can only read its outbox.
+    """
     actor_uri = f"https://{domain}/users/{actor}"
     return {
-        "@context": [
-            "https://www.w3.org/ns/activitystreams",
-            "https://w3id.org/security/v1",
-        ],
+        "@context": "https://www.w3.org/ns/activitystreams",
         "id": actor_uri,
         "type": "Person",
         "preferredUsername": actor,
         "name": display_name,
         "summary": summary,
         "url": f"https://{domain}/",
-        "inbox": f"{actor_uri}/inbox",
         "outbox": f"{actor_uri}/outbox",
-        "followers": f"{actor_uri}/followers",
-        "following": f"{actor_uri}/following",
-        "manuallyApprovesFollowers": False,
         "discoverable": True,
     }
 
@@ -71,26 +69,33 @@ def build_outbox(
 ) -> dict[str, Any]:
     """Generate an ActivityStreams 2.0 OrderedCollection for the outbox."""
     actor_uri = f"https://{domain}/users/{actor}"
-    ordered_items = []
-    for item in items:
-        note_obj = format_activity_object(domain, actor, item)
-        activity = {
-            "@context": "https://www.w3.org/ns/activitystreams",
-            "id": f"https://{domain}/activities/{item.id}",
-            "type": "Create",
-            "actor": actor_uri,
-            "published": item.published_at,
-            "to": ["https://www.w3.org/ns/activitystreams#Public"],
-            "object": note_obj,
-        }
-        ordered_items.append(activity)
-
     return {
         "@context": "https://www.w3.org/ns/activitystreams",
         "id": f"{actor_uri}/outbox",
         "type": "OrderedCollection",
         "totalItems": total_count,
-        "orderedItems": ordered_items,
+        "orderedItems": [build_create_activity(domain, actor, item) for item in items],
+    }
+
+
+def build_create_activity(domain: str, actor: str, item: ActivityItem) -> dict[str, Any]:
+    """Generate the Create activity of an item, served at its /activities/<id> id."""
+    return {
+        "@context": "https://www.w3.org/ns/activitystreams",
+        "id": f"https://{domain}/activities/{item.id}",
+        "type": "Create",
+        "actor": f"https://{domain}/users/{actor}",
+        "published": item.published_at,
+        "to": ["https://www.w3.org/ns/activitystreams#Public"],
+        "object": format_activity_object(domain, actor, item),
+    }
+
+
+def build_note(domain: str, actor: str, item: ActivityItem) -> dict[str, Any]:
+    """Generate the standalone Note of an item, served at its /objects/<id> id."""
+    return {
+        "@context": "https://www.w3.org/ns/activitystreams",
+        **format_activity_object(domain, actor, item),
     }
 
 
