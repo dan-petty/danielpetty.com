@@ -89,7 +89,7 @@ The `ActivityHarvester` daemon polls external platforms at bounded intervals wit
 
 1. **GitHub Activity**:
    - Source: `https://api.github.com/users/dan-petty/events/public`
-   - Events Tracked: `PushEvent` (commit messages, branch, repository), `ReleaseEvent` (version tags, release notes).
+   - Events Tracked: `PushEvent` (branch, repository, link to the head commit; the API sends no commit messages), `PullRequestEvent` (actions `opened` and `merged` only: pull request number, repository, link to the pull request; the API sends no title), `ReleaseEvent` (version tags, release notes).
    - Rate Limits: Honors `x-ratelimit-remaining` and optional `GITHUB_TOKEN`.
 2. **RSS / Atom Feeds**:
    - Content feeds parsed via `feedparser`.

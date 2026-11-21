@@ -43,37 +43,75 @@ async def test_store_lifecycle(tmp_path: pytest.TempPathFactory) -> None:
     assert fetched.source_id == "101"
 
 
-def test_parse_github_push() -> None:
-    """Validate GitHub PushEvent parser."""
-    raw_event = {
-        "repo": {"name": "dan-petty/devops-cli"},
-        "payload": {
-            "ref": "refs/heads/main",
-            "commits": [{"message": "feat: add feature\n\nDetails"}],
-            "head": "abc1234",
-        },
-    }
-    title, content, url = _parse_github_push(raw_event)
-    assert "1 commit" in title
-    assert "feat: add feature" in content
-    assert "abc1234" in url
-
-
-def test_parse_github_event() -> None:
-    """Validate full GitHub event mapping."""
-    event = {
+def _push_event() -> dict:
+    """Return a PushEvent in the current public Events API shape (no ``commits``)."""
+    return {
         "id": "999888",
         "type": "PushEvent",
         "created_at": "2026-09-14T15:00:00Z",
         "repo": {"name": "dan-petty/danielpetty.com"},
         "payload": {
+            "repository_id": 1234,
+            "push_id": 5678,
             "ref": "refs/heads/main",
-            "commits": [{"message": "init repo"}],
             "head": "def5678",
+            "before": "abc1234",
         },
     }
-    item = _parse_github_event(event)
+
+
+def _pull_request_event(action: str) -> dict:
+    """Return a PullRequestEvent in the current public Events API shape (no title)."""
+    return {
+        "id": "777666",
+        "type": "PullRequestEvent",
+        "created_at": "2026-09-14T16:00:00Z",
+        "repo": {"name": "dan-petty/devops-cli"},
+        "payload": {
+            "action": action,
+            "number": 42,
+            "pull_request": {
+                "id": 3001,
+                "number": 42,
+                "url": "https://api.github.com/repos/dan-petty/devops-cli/pulls/42",
+                "base": {"ref": "main", "sha": "aaa111", "repo": {}},
+                "head": {"ref": "fix/42-thing", "sha": "bbb222", "repo": {}},
+            },
+        },
+    }
+
+
+def test_parse_github_push() -> None:
+    """A push without ``commits`` has no commit count and links to the head commit."""
+    title, content, url = _parse_github_push(_push_event())
+    assert title == "Pushed to dan-petty/danielpetty.com (main)"
+    assert content == "Code updates pushed."
+    assert url == "https://github.com/dan-petty/danielpetty.com/commit/def5678"
+
+
+def test_parse_github_event() -> None:
+    """Validate full GitHub event mapping."""
+    item = _parse_github_event(_push_event())
     assert item is not None
     assert item.id == "gh-999888"
     assert item.source == "github"
     assert item.source_id == "999888"
+    assert item.title == "Pushed to dan-petty/danielpetty.com (main)"
+
+
+@pytest.mark.parametrize(("action", "verb"), [("opened", "Opened"), ("merged", "Merged")])
+def test_parse_github_pull_request(action: str, verb: str) -> None:
+    """An opened or merged pull request names its number and links to the pull request page."""
+    item = _parse_github_event(_pull_request_event(action))
+    assert item is not None
+    assert item.id == "gh-777666"
+    assert item.title == f"{verb} pull request #42 in dan-petty/devops-cli"
+    assert item.content == f"Pull request {action}."
+    assert item.url == "https://github.com/dan-petty/devops-cli/pull/42"
+    assert item.published_at == "2026-09-14T16:00:00Z"
+
+
+@pytest.mark.parametrize("action", ["labeled", "closed", "reopened"])
+def test_parse_github_pull_request_other_actions_skipped(action: str) -> None:
+    """Pull request actions other than opened and merged are skipped."""
+    assert _parse_github_event(_pull_request_event(action)) is None

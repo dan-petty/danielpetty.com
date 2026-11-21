@@ -14,16 +14,16 @@ logger = logging.getLogger(__name__)
 
 
 def _parse_github_push(event: dict[str, Any]) -> tuple[str, str, str]:
-    """Extract title, content, and link for a GitHub PushEvent."""
+    """Extract title, content, and link for a GitHub PushEvent.
+
+    The public Events API sends no commit list for a push, only ``ref``, ``head``
+    and ``before``, so the item names the branch and links to the head commit.
+    """
     repo = event.get("repo", {}).get("name", "unknown")
     payload = event.get("payload", {})
-    commits = payload.get("commits", [])
-    commit_count = len(commits)
     ref = payload.get("ref", "refs/heads/main").replace("refs/heads/", "")
-    title = f"Pushed {commit_count} commit{'s' if commit_count != 1 else ''} to {repo} ({ref})"
-
-    messages = [c.get("message", "").strip().split("\n")[0] for c in commits[:5]]
-    content = "\n".join(f"- {msg}" for msg in messages if msg) or "Code updates pushed."
+    title = f"Pushed to {repo} ({ref})"
+    content = "Code updates pushed."
 
     head_sha = payload.get("head")
     url = f"https://github.com/{repo}/commit/{head_sha}" if head_sha else f"https://github.com/{repo}"
@@ -42,6 +42,26 @@ def _parse_github_release(event: dict[str, Any]) -> tuple[str, str, str]:
     return title, body, url
 
 
+_PULL_REQUEST_VERBS = {"opened": "Opened", "merged": "Merged"}
+
+
+def _parse_github_pull_request(event: dict[str, Any]) -> tuple[str, str, str] | None:
+    """Extract title, content, and link for an opened or merged GitHub PullRequestEvent.
+
+    The public Events API sends the action ``merged`` for a merge and a trimmed
+    ``pull_request`` object with no title. Other actions return ``None``.
+    """
+    repo = event.get("repo", {}).get("name", "unknown")
+    payload = event.get("payload", {})
+    verb = _PULL_REQUEST_VERBS.get(payload.get("action", ""))
+    number = payload.get("number") or payload.get("pull_request", {}).get("number")
+    if verb is None or number is None:
+        return None
+    title = f"{verb} pull request #{number} in {repo}"
+    content = f"Pull request {verb.lower()}."
+    return title, content, f"https://github.com/{repo}/pull/{number}"
+
+
 def _parse_github_event(event: dict[str, Any]) -> ActivityItem | None:
     """Map a raw GitHub event payload to an ActivityItem."""
     event_id = str(event.get("id", ""))
@@ -53,6 +73,11 @@ def _parse_github_event(event: dict[str, Any]) -> ActivityItem | None:
         title, content, url = _parse_github_push(event)
     elif event_type == "ReleaseEvent":
         title, content, url = _parse_github_release(event)
+    elif event_type == "PullRequestEvent":
+        parsed = _parse_github_pull_request(event)
+        if parsed is None:
+            return None
+        title, content, url = parsed
     else:
         return None
 
