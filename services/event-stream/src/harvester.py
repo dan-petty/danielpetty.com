@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+import time
 from typing import Any
 
 import feedparser
@@ -77,11 +78,13 @@ class ActivityHarvester:
         github_username: str | None = None,
         github_token: str | None = None,
         rss_urls: list[str] | None = None,
+        rss_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.store = store
         self.github_username = github_username
         self.github_token = github_token
         self.rss_urls = rss_urls or []
+        self.rss_transport = rss_transport
 
     async def harvest_github(self) -> int:
         """Fetch recent public GitHub events for user."""
@@ -117,29 +120,39 @@ class ActivityHarvester:
     async def harvest_rss(self) -> int:
         """Fetch and parse configured RSS/Atom feed entries."""
         new_count = 0
-        for feed_url in self.rss_urls:
-            if not feed_url.strip():
-                continue
-            try:
-                feed = feedparser.parse(feed_url.strip())
-                for entry in feed.entries[:10]:
-                    link = entry.get("link", "")
-                    entry_hash = hashlib.sha256(link.encode("utf-8")).hexdigest()[:16]
-                    item = ActivityItem(
-                        id=f"rss-{entry_hash}",
-                        source="blog",
-                        source_id=entry_hash,
-                        title=entry.get("title", "Untitled Post"),
-                        content=entry.get("summary", "")[:500],
-                        url=link,
-                        published_at=entry.get("published", ""),
-                        tags=["blog", "article"],
-                    )
-                    saved = await self.store.save_activity(item)
-                    if saved:
-                        new_count += 1
-            except (OSError, ValueError, KeyError) as exc:
-                logger.error("Failed to harvest feed %s: %s", feed_url, exc)
+        async with httpx.AsyncClient(
+            timeout=10.0, follow_redirects=True, transport=self.rss_transport
+        ) as client:
+            for feed_url in self.rss_urls:
+                if not feed_url.strip():
+                    continue
+                try:
+                    resp = await client.get(feed_url.strip())
+                    resp.raise_for_status()
+                    # content-location keeps relative entry links resolved against the feed URL.
+                    headers = {**resp.headers, "content-location": str(resp.url)}
+                    feed = feedparser.parse(resp.content, response_headers=headers)
+                    for entry in feed.entries[:10]:
+                        published_at = _rss_published_at(entry)
+                        if published_at is None:
+                            continue
+                        link = entry.get("link", "")
+                        entry_hash = hashlib.sha256(link.encode("utf-8")).hexdigest()[:16]
+                        item = ActivityItem(
+                            id=f"rss-{entry_hash}",
+                            source="blog",
+                            source_id=entry_hash,
+                            title=entry.get("title", "Untitled Post"),
+                            content=entry.get("summary", "")[:500],
+                            url=link,
+                            published_at=published_at,
+                            tags=["blog", "article"],
+                        )
+                        saved = await self.store.save_activity(item)
+                        if saved:
+                            new_count += 1
+                except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:
+                    logger.error("Failed to harvest feed %s: %s", feed_url, exc)
 
         return new_count
 
@@ -148,3 +161,15 @@ class ActivityHarvester:
         gh_items = await self.harvest_github()
         rss_items = await self.harvest_rss()
         return {"github": gh_items, "rss": rss_items}
+
+
+def _rss_published_at(entry: feedparser.FeedParserDict) -> str | None:
+    """Return the entry date as ISO 8601 UTC, or None when the entry has no date.
+
+    feedparser gives published_parsed and updated_parsed as UTC struct_time values.
+    The format matches GitHub created_at, so the published_at text column sorts by date.
+    """
+    parsed = entry.get("published_parsed") or entry.get("updated_parsed")
+    if parsed is None:
+        return None
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", parsed)

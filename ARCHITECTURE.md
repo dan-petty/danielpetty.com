@@ -84,8 +84,9 @@ The `ActivityHarvester` daemon polls external platforms at bounded intervals wit
    - Events Tracked: `PushEvent` (commit messages, branch, repository), `ReleaseEvent` (version tags, release notes).
    - Rate Limits: Honors `x-ratelimit-remaining` and optional `GITHUB_TOKEN`.
 2. **RSS / Atom Feeds**:
-   - Content feeds parsed via `feedparser`.
+   - Content feeds fetched with `httpx` (10 s timeout) and parsed via `feedparser`.
    - Entry deduplication using SHA-256 fingerprint of the entry canonical link.
+   - Entry date from `published`, else `updated`, stored as ISO 8601 UTC (`2021-09-14T10:00:00Z`), the GitHub `created_at` format. Entries with no date are skipped.
 3. **Micro-Notes**:
    - Ingested via authenticated REST API endpoint (`POST /api/notes`).
 
