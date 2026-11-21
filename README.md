@@ -118,6 +118,25 @@ docker compose exec -u www-data pixelfed-app php artisan user:create
 
 ---
 
+## Event Stream Image
+
+The CI workflow builds the image `ghcr.io/dan-petty/danielpetty.com/event-stream` for `linux/amd64`. Trivy scans each build. The job stops on a CRITICAL vulnerability that has a fix, and on a secret in the image. A pull request builds and scans the image, but it does not push it.
+
+A push to `main` that changes `services/event-stream/` or `.github/workflows/ci.yml` publishes the image with these tags:
+
+| Tag | Image |
+|---|---|
+| `main` | The newest build from `main` |
+| `sha-<short>` | The build of the commit with this short SHA |
+
+Each published image has a provenance attestation and an SBOM. To see the platform and the attestation manifest:
+
+```bash
+docker buildx imagetools inspect ghcr.io/dan-petty/danielpetty.com/event-stream:main
+```
+
+---
+
 ## Fediverse Discovery & Feeds
 
 - **Follow**: Follow the Pixelfed account `@dan@pixelfed.danielpetty.com`. The `@dan@danielpetty.com` actor is read-only: you cannot follow it.
