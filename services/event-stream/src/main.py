@@ -4,15 +4,18 @@ import asyncio
 import logging
 import os
 import secrets
+import sqlite3
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, Security
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+import anyio
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, Security
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
+from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from src.activitypub import (
     build_actor,
@@ -42,6 +45,14 @@ BLOG_RSS = [url.strip() for url in os.getenv("BLOG_RSS_URLS", "").split(",") if 
 HARVEST_INTERVAL = int(os.getenv("HARVEST_INTERVAL_SECONDS", "300"))
 DB_PATH = os.getenv("EVENT_DB_PATH", "/data/events.db")
 NOTE_API_KEY = os.getenv("NOTE_API_KEY", "")
+
+# The Cloudflare edge stops a proxied request that sends no data for 125 s.
+STREAM_PING_SECONDS = 15
+STREAM_POLL_SECONDS = 10.0
+STREAM_BATCH = 100
+# Less than the --timeout-graceful-shutdown of uvicorn in the Dockerfile.
+STREAM_SHUTDOWN_GRACE_SECONDS = 5
+READY_TIMEOUT_SECONDS = 1.0
 
 store = ActivityStore(DB_PATH)
 harvester = ActivityHarvester(store, GITHUB_USER, GITHUB_TOKEN, BLOG_RSS)
@@ -88,10 +99,21 @@ if STATIC_DIR.exists():
 
 
 @app.get("/healthz")
-async def healthz() -> dict[str, Any]:
-    """Liveness and health check endpoint."""
-    count = await store.count()
-    return {"status": "ok", "domain": DOMAIN, "activities_count": count}
+async def healthz() -> dict[str, str]:
+    """Liveness probe. It does no I/O, so a slow store does not cause a restart."""
+    return {"status": "ok"}
+
+
+@app.get("/readyz")
+async def readyz() -> JSONResponse:
+    """Readiness probe. The store must answer one short query in READY_TIMEOUT_SECONDS."""
+    try:
+        async with asyncio.timeout(READY_TIMEOUT_SECONDS):
+            await store.check(timeout=READY_TIMEOUT_SECONDS)
+    except (sqlite3.Error, TimeoutError) as exc:
+        logger.warning("Readiness check failed: %s", exc)
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+    return JSONResponse({"status": "ready"})
 
 
 @app.get("/.well-known/webfinger")
@@ -214,24 +236,46 @@ async def json_feed() -> JSONResponse:
     return JSONResponse(content=feed)
 
 
+async def _stream_items(
+    cursor: int, shutdown: anyio.Event
+) -> AsyncGenerator[ServerSentEvent, None]:
+    """Yield an init event, then each item stored after rowid cursor, with its rowid as id.
+
+    The generator ends when shutdown is set, so the stream ends with its last chunk.
+    """
+    yield ServerSentEvent(data='{"type":"init"}', id=str(cursor))
+    while not shutdown.is_set():
+        rows = await store.get_after(cursor, limit=STREAM_BATCH)
+        for rowid, item in rows:
+            cursor = rowid
+            yield ServerSentEvent(data=item.model_dump_json(), id=str(rowid))
+        if len(rows) < STREAM_BATCH:
+            with anyio.move_on_after(STREAM_POLL_SECONDS):
+                await shutdown.wait()
+
+
 @app.get("/api/stream/events")
-async def stream_events(request: Request) -> StreamingResponse:
-    """Server-Sent Events (SSE) endpoint for real-time activity streaming."""
+async def stream_events(
+    last_event_id: Annotated[int | None, Header(ge=0)] = None,
+) -> EventSourceResponse:
+    """Server-Sent Events stream of the activities that the store gets.
 
-    async def event_generator() -> AsyncGenerator[str, None]:
-        seen_ids = {item.id for item in await store.get_recent(limit=20)}
-        yield f"data: {{\"type\":\"init\",\"count\":{len(seen_ids)}}}\n\n"
-        while True:
-            if await request.is_disconnected():
-                break
-            await asyncio.sleep(10)
-            recent = await store.get_recent(limit=10)
-            for item in recent:
-                if item.id not in seen_ids:
-                    seen_ids.add(item.id)
-                    yield f"data: {item.model_dump_json()}\n\n"
-
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
+    The id of each event is a SQLite rowid. A browser that connects again sends
+    the last id in the Last-Event-ID header and gets each item stored after it.
+    sse-starlette sends a ping comment every STREAM_PING_SECONDS. When uvicorn
+    starts to shut down, it sets the shutdown event and the stream ends.
+    """
+    latest = await store.latest_rowid()
+    # An id above the newest rowid comes from a store that was replaced, for
+    # example from a backup. Then the stream starts after the newest item.
+    cursor = latest if last_event_id is None else min(last_event_id, latest)
+    shutdown = anyio.Event()
+    return EventSourceResponse(
+        _stream_items(cursor, shutdown),
+        ping=STREAM_PING_SECONDS,
+        shutdown_event=shutdown,
+        shutdown_grace_period=STREAM_SHUTDOWN_GRACE_SECONDS,
+    )
 
 
 note_bearer = HTTPBearer(auto_error=False)

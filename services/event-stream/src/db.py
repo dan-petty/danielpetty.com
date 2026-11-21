@@ -103,6 +103,60 @@ class ActivityStore:
                 for row in rows
             ]
 
+    async def latest_rowid(self) -> int:
+        """Return the rowid of the newest stored item, or 0 when the store is empty.
+
+        SQLite gives each new row a rowid one higher than the highest rowid,
+        so the rowid gives the store order. The upsert of save_activity keeps
+        the rowid of an item that it updates.
+        """
+        async with (
+            aiosqlite.connect(self.db_path) as db,
+            db.execute("SELECT COALESCE(MAX(rowid), 0) FROM activities") as cursor,
+        ):
+            row = await cursor.fetchone()
+            return row[0] if row else 0
+
+    async def get_after(self, rowid: int, limit: int = 100) -> list[tuple[int, ActivityItem]]:
+        """Fetch the items stored after rowid, oldest first, each with its rowid."""
+        query = """
+        SELECT rowid, id, source, source_id, title, content, url, published_at, tags_json, media_json
+        FROM activities
+        WHERE rowid > ?
+        ORDER BY rowid
+        LIMIT ?
+        """
+        async with (
+            aiosqlite.connect(self.db_path) as db,
+            db.execute(query, (rowid, limit)) as cursor,
+        ):
+            rows = await cursor.fetchall()
+            return [
+                (
+                    row[0],
+                    ActivityItem(
+                        id=row[1],
+                        source=row[2],
+                        source_id=row[3],
+                        title=row[4],
+                        content=row[5],
+                        url=row[6],
+                        published_at=row[7],
+                        tags=json.loads(row[8]),
+                        media_urls=json.loads(row[9]),
+                    ),
+                )
+                for row in rows
+            ]
+
+    async def check(self, timeout: float) -> None:
+        """Run one short query. Raise sqlite3.Error when the store cannot answer.
+
+        timeout is the time in seconds that SQLite waits for a lock.
+        """
+        async with aiosqlite.connect(self.db_path, timeout=timeout) as db:
+            await db.execute("SELECT 1 FROM activities LIMIT 1")
+
     async def count(self) -> int:
         """Count total stored activities."""
         async with (

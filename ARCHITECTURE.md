@@ -96,6 +96,16 @@ The `ActivityHarvester` daemon polls external platforms at a fixed interval (`HA
    - Ingested via authenticated REST API endpoint (`POST /api/notes`).
    - Callers send `Authorization: Bearer <NOTE_API_KEY>`. While `NOTE_API_KEY` is empty, the endpoint refuses writes with `503`.
 
+### Server-Sent Events Stream (`/api/stream/events`)
+The stream uses `EventSourceResponse` from `sse-starlette`. Each response has `Cache-Control: no-store`, `X-Accel-Buffering: no` and the `Content-Security-Policy` of the app.
+
+- **Init event**: The first event has the data `{"type":"init"}`. Its `id` is the rowid where the stream starts. Thus a browser that got no item can continue from that point.
+- **Item events**: Each item that the store gets after that point comes as one event. The data is the item as JSON. The `id` is the SQLite `rowid` of the item, because the rowid gives the store order. The item `id` is text, and `published_at` is the time at the source, so neither gives that order. The service reads the store each 10 s.
+- **Ping**: Every 15 s, the stream sends a comment line (`: ping - <time>`). The Cloudflare edge stops a proxied request that sends no data for 125 s, so the ping keeps an idle stream open.
+- **`Last-Event-ID`**: A browser that connects again sends the last `id` that it got in the `Last-Event-ID` header. The stream then sends each item stored after that rowid, oldest first, and continues. An id above the newest rowid comes from a replaced store, for example a restore from backup. Then the stream starts after the newest item. A value that is not an integer of 0 or more gets `422`.
+- **Shutdown**: When uvicorn starts to shut down, each stream ends with its last chunk. The browser then connects again with `Last-Event-ID`.
+- **Rowid stability**: `VACUUM` can change the rowids of a table that has no `INTEGER PRIMARY KEY` (https://www.sqlite.org/lang_vacuum.html). The service does not run `VACUUM`. Do not run it on `/data/events.db`.
+
 ---
 
 ## 4. Persistence & Storage Architecture
