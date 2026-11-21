@@ -40,4 +40,7 @@ USER appuser
 
 EXPOSE 8000
 
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# On SIGTERM, uvicorn waits at most 20 s for open requests, then cancels them
+# and runs the lifespan shutdown. The pod grace period is 30 s, so this ends
+# first. The access log is off because each line holds the client address.
+CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "20", "--no-access-log"]
