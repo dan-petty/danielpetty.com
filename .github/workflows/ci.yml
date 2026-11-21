@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test-event-stream:
     name: Test & Lint Event Stream Service
@@ -48,3 +51,106 @@ jobs:
 
       - name: Pull Service Images
         run: docker compose pull --ignore-buildable
+
+  image-event-stream:
+    name: Build & Publish Event Stream Image
+    needs: test-event-stream
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/dan-petty/danielpetty.com/event-stream
+    steps:
+      # The full history holds the commit before the push, so the change
+      # filter needs no fetch and the token does not stay in .git/config.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A push publishes the image only when the service or this workflow
+      # changed. The filter runs on a push only, so a pull request needs no
+      # pull-requests permission.
+      - name: Detect event-stream changes
+        id: filter
+        if: github.event_name == 'push'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            event-stream:
+              - 'services/event-stream/**'
+              - '.github/workflows/ci.yml'
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=main,enable={{is_default_branch}}
+            type=sha,format=short
+
+      # Load the image into Docker, so Trivy scans it before a tag moves.
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/event-stream
+          platforms: linux/amd64
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      # Trivy applies the severity filter to secrets too, and it rates a
+      # private key HIGH. This step has no severity filter, so each secret
+      # stops the job. A secret scan needs no vulnerability database, so the
+      # step uses no database cache.
+      - name: Scan image for secrets
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
+          scanners: secret
+          exit-code: '1'
+          skip-setup-trivy: true
+          cache: 'false'
+
+      - name: Log in to GHCR
+        if: github.ref == 'refs/heads/main' && steps.filter.outputs.event-stream == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The docker exporter of the load build cannot hold attestations, so
+      # this build adds them. It uses the layers of the first build from the
+      # cache.
+      - name: Push image
+        if: github.ref == 'refs/heads/main' && steps.filter.outputs.event-stream == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/event-stream
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          provenance: mode=max
+          sbom: true
