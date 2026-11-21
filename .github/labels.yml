@@ -98,3 +98,7 @@
 - name: "scope/pixelfed"
   color: "C5DEF5"
   description: "Pixelfed services: image, configuration and first-time setup"
+
+- name: "scope/harvester"
+  color: "C5DEF5"
+  description: "Activity harvester of the event-stream service"

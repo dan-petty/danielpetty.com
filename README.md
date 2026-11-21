@@ -10,7 +10,7 @@ Personal containerized Fediverse server for [danielpetty.com](https://danielpett
 ## Overview & Capabilities
 
 1. **Personal Event Stream (`event-stream`)**:
-   - **Activity Harvester**: Continuously tracks and indexes public internet activity, including GitHub commits, pull requests, and releases (`dan-petty`), blog/article RSS feeds, and micro-notes.
+   - **Activity Harvester**: Continuously tracks and indexes public internet activity, including GitHub pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`), and releases (`ReleaseEvent`) (`dan-petty`), blog/article RSS feeds, and micro-notes.
    - **ActivityPub Actor (`@dan@danielpetty.com`)**: Full W3C ActivityStreams 2.0 OrderedCollection outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and RFC 7033 WebFinger support. Each object (`/objects/<id>`), activity (`/activities/<id>`) and note page (`/notes/<id>`) that the outbox emits resolves. The actor is read-only: it has no inbox, so you cannot follow it. To follow, use the Pixelfed account `@dan@pixelfed.danielpetty.com`.
    - **Real-Time Stream**: Server-Sent Events (`/api/stream/events`) and JSON Feed v1.1 (`/feed.json`) syndication.
    - **Interactive Timeline**: Clean, modern, responsive dark-mode timeline displaying live events to web visitors.
