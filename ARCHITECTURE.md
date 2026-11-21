@@ -88,6 +88,7 @@ The `ActivityHarvester` daemon polls external platforms at bounded intervals wit
    - Entry deduplication using SHA-256 fingerprint of the entry canonical link.
 3. **Micro-Notes**:
    - Ingested via authenticated REST API endpoint (`POST /api/notes`).
+   - Callers send `Authorization: Bearer <NOTE_API_KEY>`. While `NOTE_API_KEY` is empty, the endpoint refuses writes with `503`.
 
 ---
 

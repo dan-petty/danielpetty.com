@@ -45,4 +45,3 @@ class NoteCreateRequest(BaseModel):
     title: str | None = None
     content: str = Field(..., min_length=1, max_length=2000)
     tags: list[str] = Field(default_factory=list)
-    api_key: str | None = None

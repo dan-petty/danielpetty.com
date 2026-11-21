@@ -74,6 +74,7 @@ Ensure you update:
 - `DB_PASSWORD`: Set a secure PostgreSQL database password.
 - `ADMIN_EMAIL`: Email for Let's Encrypt TLS certificate notifications.
 - `GITHUB_TOKEN`: (Optional) GitHub Personal Access Token to avoid unauthenticated rate limits.
+- `NOTE_API_KEY`: Bearer token for `POST /api/notes`. While it is empty, the service refuses note writes.
 
 ### 3. Initialize Pixelfed & Database
 Run the automated bootstrap script to start the database, generate Laravel keys, run migrations, and optimize caches:
