@@ -1,6 +1,12 @@
 """Unit tests for ActivityPub and WebFinger generation."""
 
-from src.activitypub import build_actor, build_nodeinfo, build_outbox, build_webfinger
+from src.activitypub import (
+    build_actor,
+    build_nodeinfo,
+    build_outbox,
+    build_webfinger,
+    format_activity_object,
+)
 from src.models import ActivityItem
 
 
@@ -64,3 +70,24 @@ def test_build_nodeinfo() -> None:
     assert nodeinfo["version"] == "2.0"
     assert "activitypub" in nodeinfo["protocols"]
     assert nodeinfo["openRegistrations"] is False
+
+
+def test_format_activity_object_escapes_html() -> None:
+    """Escape <, >, & and quotes in the title, content and URL of the Note HTML."""
+    item = ActivityItem(
+        id="note-1",
+        source="note",
+        source_id="note-1",
+        title='<img src=x onerror="alert(1)">',
+        content="Tom & Jerry's <b>show</b>",
+        url='https://example.com/?a=1&b="2"',
+        published_at="2026-09-14T12:00:00Z",
+    )
+    content = format_activity_object("example.com", "dan", item)["content"]
+
+    assert "<img" not in content
+    assert "<b>" not in content
+    assert "<p>&lt;img src=x onerror=&quot;alert(1)&quot;&gt;</p>" in content
+    assert "<p>Tom &amp; Jerry&#x27;s &lt;b&gt;show&lt;/b&gt;</p>" in content
+    escaped_url = "https://example.com/?a=1&amp;b=&quot;2&quot;"
+    assert f'<a href="{escaped_url}">{escaped_url}</a>' in content

@@ -14,6 +14,7 @@ Personal containerized Fediverse server for [danielpetty.com](https://danielpett
    - **ActivityPub Actor (`@dan@danielpetty.com`)**: Full W3C ActivityStreams 2.0 OrderedCollection outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and RFC 7033 WebFinger support. Each object (`/objects/<id>`), activity (`/activities/<id>`) and note page (`/notes/<id>`) that the outbox emits resolves. The actor is read-only: it has no inbox, so you cannot follow it. To follow, use the Pixelfed account `@dan@pixelfed.danielpetty.com`.
    - **Real-Time Stream**: Server-Sent Events (`/api/stream/events`) and JSON Feed v1.1 (`/feed.json`) syndication.
    - **Interactive Timeline**: Clean, modern, responsive dark-mode timeline displaying live events to web visitors.
+   - **Content-Security-Policy**: The app sets the policy on each of its responses, so the policy holds behind any reverse proxy (Caddy or Traefik). The timeline shows activity text as text and links only `http:` and `https:` URLs.
 
 2. **Pixelfed Image Server (`pixelfed-app`)**:
    - Federated photo-sharing platform running on `pixelfed.danielpetty.com`.
@@ -23,7 +24,7 @@ Personal containerized Fediverse server for [danielpetty.com](https://danielpett
 3. **Caddy Edge Gateway (`caddy`)**:
    - Automated HTTPS via Let's Encrypt / ZeroSSL with HTTP/3 support.
    - Smart WebFinger multiplexing routing between the Event Stream and Pixelfed.
-   - Hardened security headers (HSTS, CSP, X-Frame-Options, Referrer-Policy) and static asset caching.
+   - Hardened security headers (HSTS, X-Frame-Options, Referrer-Policy) and static asset caching.
 
 ---
 
