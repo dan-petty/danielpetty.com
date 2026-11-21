@@ -24,21 +24,8 @@
     import security_headers
     encode zstd gzip
 
-    # WebFinger Routing: multiplex between Event Stream and Pixelfed
-    @pixelfed_webfinger {
-        path /.well-known/webfinger
-        query resource=*pixelfed*
-    }
-    handle @pixelfed_webfinger {
-        reverse_proxy pixelfed-app:80
-    }
-
-    # Host-meta delegation
-    handle /.well-known/host-meta* {
-        reverse_proxy event-stream:8000
-    }
-
-    # Default Apex traffic routes to Event Stream service
+    # All apex traffic, WebFinger and NodeInfo included, goes to the Event Stream.
+    # Pixelfed serves WebFinger for its own accounts in the Pixelfed site block below.
     handle {
         reverse_proxy event-stream:8000 {
             header_up X-Forwarded-Host {host}

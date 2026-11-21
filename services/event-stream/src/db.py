@@ -33,10 +33,16 @@ class ActivityStore:
         self.db_path = db_path
 
     async def initialize(self) -> None:
-        """Create database directory and table schema if not present."""
+        """Create database directory and table schema if not present.
+
+        WAL journal mode lets SSE readers poll while the harvester writes.
+        The mode is persistent in the database file, so one PRAGMA here
+        applies to every later connection.
+        """
         path = Path(self.db_path)
         path.parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(self.db_path) as db:
+            await db.execute("PRAGMA journal_mode=WAL")
             await db.executescript(SCHEMA)
             await db.commit()
 

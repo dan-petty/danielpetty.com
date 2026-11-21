@@ -1,5 +1,6 @@
 """Unit tests for SQLite storage and harvester event mapping."""
 
+import aiosqlite
 import pytest
 
 from src.db import ActivityStore
@@ -41,6 +42,19 @@ async def test_store_lifecycle(tmp_path: pytest.TempPathFactory) -> None:
     fetched = await store.get_by_id("act-1")
     assert fetched is not None
     assert fetched.source_id == "101"
+
+
+@pytest.mark.asyncio
+async def test_initialize_enables_wal_journal_mode(tmp_path: pytest.TempPathFactory) -> None:
+    """An initialized store keeps its database file in write-ahead log mode."""
+    db_file = str(tmp_path / "wal_events.db")
+    await ActivityStore(db_file).initialize()
+
+    async with aiosqlite.connect(db_file) as db, db.execute("PRAGMA journal_mode") as cursor:
+        row = await cursor.fetchone()
+
+    assert row is not None
+    assert row[0] == "wal"
 
 
 def _push_event() -> dict:
