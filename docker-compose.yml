@@ -75,6 +75,7 @@ services:
       BLOG_RSS_URLS: ${BLOG_RSS_URLS:-}
       HARVEST_INTERVAL_SECONDS: ${HARVEST_INTERVAL_SECONDS:-300}
       EVENT_DB_PATH: ${EVENT_DB_PATH:-/data/events.db}
+      PIXELFED_URL: ${PIXELFED_URL:-https://pixelfed.danielpetty.com}
     volumes:
       - event_data:/data
     networks:

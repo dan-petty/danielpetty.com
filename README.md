@@ -78,6 +78,8 @@ cp pixelfed.env.example pixelfed.env
 - `GITHUB_TOKEN`: (Optional) GitHub Personal Access Token to avoid unauthenticated rate limits.
 - `NOTE_API_KEY`: Bearer token for `POST /api/notes`. While it is empty, the service refuses note writes.
 
+The event stream does not start without `APP_DOMAIN`. [services/event-stream/README.md](services/event-stream/README.md#settings) lists each event stream setting.
+
 `pixelfed.env` holds the Pixelfed settings (Laravel `.env`). Keep `APP_KEY` empty. Docker Compose mounts the file at `/var/www/.env` in the Pixelfed containers.
 
 ### 3. Start the Full Stack

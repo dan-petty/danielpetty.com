@@ -94,6 +94,21 @@ async def test_get_note_page_returns_html(client: httpx.AsyncClient) -> None:
     assert "<script>" not in page
 
 
+async def test_note_page_shows_script_title_as_text(client: httpx.AsyncClient) -> None:
+    """A note title that holds a script tag shows as text, not as markup."""
+    note = NOTE_ITEM.model_copy(
+        update={"id": "note-script", "source_id": "note-script", "title": "<script>x()</script>"}
+    )
+    await main.store.save_activity(note)
+
+    response = await client.get(f"/notes/{note.id}")
+
+    assert response.status_code == 200
+    assert "<title>&lt;script&gt;x()&lt;/script&gt;</title>" in response.text
+    assert "<h1>&lt;script&gt;x()&lt;/script&gt;</h1>" in response.text
+    assert "<script>" not in response.text
+
+
 @pytest.mark.parametrize(
     "path",
     [

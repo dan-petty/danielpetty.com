@@ -1,0 +1,88 @@
+"""Tests for the timeline page that the settings fill in (issue #27)."""
+
+from collections.abc import Callable
+from html.parser import HTMLParser
+from types import ModuleType
+
+import httpx
+
+LoadMain = Callable[..., ModuleType]
+
+
+class _Links(HTMLParser):
+    """Collect the href of each link and the content of each meta tag."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.hrefs: list[str] = []
+        self.meta: dict[str, str] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if values.get("href"):
+            self.hrefs.append(values["href"] or "")
+        if tag == "meta" and values.get("name"):
+            self.meta[values["name"] or ""] = values.get("content") or ""
+
+
+async def _index(main: ModuleType) -> tuple[str, _Links]:
+    """Get the timeline page of the app in process, with no network and no lifespan."""
+    transport = httpx.ASGITransport(app=main.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    links = _Links()
+    links.feed(response.text)
+    return response.text, links
+
+
+async def test_handle_comes_from_settings(main_with_env: LoadMain) -> None:
+    """The page shows the handle of ACTOR_NAME and APP_DOMAIN, and no other domain."""
+    main = main_with_env(APP_DOMAIN="example.com", ACTOR_NAME="dan")
+
+    page, links = await _index(main)
+
+    assert '<span>@dan@example.com</span>' in page
+    assert "danielpetty.com" not in page
+    assert "/users/dan" in links.hrefs
+
+
+async def test_names_come_from_settings(main_with_env: LoadMain) -> None:
+    """DISPLAY_NAME gives the page description, and GITHUB_USERNAME the GitHub link."""
+    main = main_with_env(DISPLAY_NAME="Ada Example", GITHUB_USERNAME="ada-example")
+
+    page, links = await _index(main)
+
+    assert links.meta["description"].endswith("for Ada Example")
+    assert "<h1>Ada Example</h1>" in page
+    assert "https://github.com/ada-example" in links.hrefs
+
+
+async def test_no_pixelfed_link_without_pixelfed_url(main_with_env: LoadMain) -> None:
+    """With no PIXELFED_URL, the page has no Pixelfed link."""
+    main = main_with_env()
+
+    _, links = await _index(main)
+
+    assert not [href for href in links.hrefs if "pixelfed" in href.lower()]
+
+
+async def test_pixelfed_link_with_pixelfed_url(main_with_env: LoadMain) -> None:
+    """With PIXELFED_URL, the page links to that URL."""
+    main = main_with_env(PIXELFED_URL="https://pixelfed.example.com/")
+
+    _, links = await _index(main)
+
+    assert "https://pixelfed.example.com/" in links.hrefs
+
+
+async def test_settings_text_shows_as_text(main_with_env: LoadMain) -> None:
+    """The template escapes each value, so markup in a setting does not become markup."""
+    main = main_with_env(DISPLAY_NAME="<script>alert(1)</script>", ACTOR_NAME='dan"><b>')
+
+    page, _ = await _index(main)
+
+    assert "<h1>&lt;script&gt;alert(1)&lt;/script&gt;</h1>" in page
+    assert "<script>alert(1)" not in page
+    assert '"><b>' not in page
