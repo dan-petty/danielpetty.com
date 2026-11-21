@@ -1,0 +1,7 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Renovate opens the dependency update pull requests of danielpetty.com. The shared preset of devops-cli sets the schedule, the groups and the labels. Its default managers find each pin of this repository: the actions in .github/workflows, the images in docker-compose.yml and services/event-stream/Dockerfile, the devcontainer, and the pyproject.toml and uv.lock of services/event-stream.",
+  "extends": [
+    "github>dan-petty/devops-cli//.github/renovate/base"
+  ]
+}

@@ -102,3 +102,15 @@
 - name: "scope/harvester"
   color: "C5DEF5"
   description: "Activity harvester of the event-stream service"
+
+- name: "scope/ci"
+  color: "1D76DB"
+  description: "GitHub Actions workflows, pre-commit hooks, CI gates, and runners"
+
+- name: "scope/infra"
+  color: "5319E7"
+  description: "Docker container images, DevContainers, and infrastructure tooling"
+
+- name: "scope/deps"
+  color: "DCDCD6"
+  description: "Dependency pins, upgrades and the supply chain"
