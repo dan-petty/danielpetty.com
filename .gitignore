@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+pixelfed.env
 *.key
 *.pem
 *.cert

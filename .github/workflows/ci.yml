@@ -39,7 +39,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Copy example environment
-        run: cp .env.example .env
+        run: |
+          cp .env.example .env
+          cp pixelfed.env.example pixelfed.env
 
       - name: Validate Compose File Syntax
         run: docker compose config --quiet

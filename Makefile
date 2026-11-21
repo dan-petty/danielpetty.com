@@ -2,7 +2,7 @@
 # Makefile — danielpetty.com Fediverse Stack Management
 # ==============================================================================
 
-.PHONY: help up down restart logs status test lint setup-pixelfed backup clean
+.PHONY: help up down restart logs status test lint backup clean
 
 help:
 	@echo "Available commands for danielpetty.com:"
@@ -11,7 +11,6 @@ help:
 	@echo "  make restart         - Restart all container services"
 	@echo "  make logs            - Follow container logs"
 	@echo "  make status          - Check health and status of all services"
-	@echo "  make setup-pixelfed  - Run initial Pixelfed bootstrap and migrations"
 	@echo "  make test            - Execute unit tests for Event Stream service"
 	@echo "  make lint            - Run Ruff linter on Python services"
 	@echo "  make backup          - Dump databases and archive persistent state"
@@ -31,9 +30,6 @@ logs:
 
 status:
 	docker compose ps
-
-setup-pixelfed:
-	./scripts/pixelfed-init.sh
 
 test:
 	uv run --directory services/event-stream --extra dev pytest
