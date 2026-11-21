@@ -102,3 +102,7 @@
 - name: "scope/harvester"
   color: "C5DEF5"
   description: "Activity harvester of the event-stream service"
+
+- name: "scope/deps"
+  color: "DCDCD6"
+  description: "Dependency pins, upgrades and the supply chain"
