@@ -75,6 +75,14 @@ The Fediverse relies on RFC 7033 WebFinger discovery (`/.well-known/webfinger?re
 - **Outbox URI**: `https://danielpetty.com/users/dan/outbox`
 - **Activity Format**: W3C ActivityStreams 2.0 `Create` activities wrapping `Note` objects.
 - **Audience**: Addressed to `https://www.w3.org/ns/activitystreams#Public`.
+- **Read-Only Actor**: The actor has no `inbox`, `followers` or `following` link, no `publicKey` and no HTTP Signatures code. Thus a remote server cannot follow the actor or deliver to it. It can only read the outbox. To follow, people use the Pixelfed account `@dan@pixelfed.danielpetty.com`. Actor ids contain the domain, so federation waits for the final domain.
+- **Resolvable URIs**: Each id and url that the service emits under its own domain returns `200`. An unknown id returns `404`.
+
+| Path | Representation | Emitted as |
+|---|---|---|
+| `/activities/<id>` | `Create` activity (`application/activity+json`) | `id` of each outbox item |
+| `/objects/<id>` | `Note` object (`application/activity+json`) | `id` of each `Note` |
+| `/notes/<id>` | HTML page with a `rel="alternate"` link to `/objects/<id>` | `url` of a micro-note. GitHub and RSS items have an off-site `url`. |
 
 ### Normalized Event Ingestion Pipeline
 The `ActivityHarvester` daemon polls external platforms at bounded intervals with exponential backoff and rate-limit awareness:

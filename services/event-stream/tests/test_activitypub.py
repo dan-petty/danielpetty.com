@@ -21,8 +21,16 @@ def test_build_actor() -> None:
     assert actor["type"] == "Person"
     assert actor["preferredUsername"] == "dan"
     assert actor["name"] == "Dan Petty"
-    assert actor["inbox"] == "https://example.com/users/dan/inbox"
     assert actor["outbox"] == "https://example.com/users/dan/outbox"
+
+
+def test_build_actor_does_not_advertise_follow() -> None:
+    """The actor cannot be followed, so it shows no follow links (issue #8)."""
+    actor = build_actor("example.com", "dan", "Dan Petty", "Personal stream")
+    for key in ("inbox", "followers", "following", "manuallyApprovesFollowers"):
+        assert key not in actor
+    # No publicKey exists, so the security context has no term to define.
+    assert actor["@context"] == "https://www.w3.org/ns/activitystreams"
 
 
 def test_build_outbox() -> None:

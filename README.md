@@ -11,7 +11,7 @@ Personal containerized Fediverse server for [danielpetty.com](https://danielpett
 
 1. **Personal Event Stream (`event-stream`)**:
    - **Activity Harvester**: Continuously tracks and indexes public internet activity, including GitHub commits, pull requests, and releases (`dan-petty`), blog/article RSS feeds, and micro-notes.
-   - **ActivityPub Actor (`@dan@danielpetty.com`)**: Full W3C ActivityStreams 2.0 OrderedCollection outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and RFC 7033 WebFinger support. Followable from Mastodon, Misskey, Threads, or any Fediverse platform.
+   - **ActivityPub Actor (`@dan@danielpetty.com`)**: Full W3C ActivityStreams 2.0 OrderedCollection outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and RFC 7033 WebFinger support. Each object (`/objects/<id>`), activity (`/activities/<id>`) and note page (`/notes/<id>`) that the outbox emits resolves. The actor is read-only: it has no inbox, so you cannot follow it. To follow, use the Pixelfed account `@dan@pixelfed.danielpetty.com`.
    - **Real-Time Stream**: Server-Sent Events (`/api/stream/events`) and JSON Feed v1.1 (`/feed.json`) syndication.
    - **Interactive Timeline**: Clean, modern, responsive dark-mode timeline displaying live events to web visitors.
 
@@ -119,7 +119,7 @@ make status
 
 ## Fediverse Discovery & Feeds
 
-- **ActivityPub Follow**: Search `@dan@danielpetty.com` in Mastodon, Pixelfed, or any ActivityPub search bar.
+- **Follow**: Follow the Pixelfed account `@dan@pixelfed.danielpetty.com`. The `@dan@danielpetty.com` actor is read-only: you cannot follow it.
 - **Photo Feed**: Visit `https://pixelfed.danielpetty.com` or follow `@dan@pixelfed.danielpetty.com`.
 - **JSON Feed**: `https://danielpetty.com/feed.json`
 - **NodeInfo 2.0**: `https://danielpetty.com/nodeinfo/2.0`
