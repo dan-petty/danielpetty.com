@@ -3,13 +3,15 @@
 import asyncio
 import logging
 import os
+import secrets
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, Security
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 
 from src.activitypub import (
@@ -230,12 +232,29 @@ async def stream_events(request: Request) -> StreamingResponse:
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
-@app.post("/api/notes")
+note_bearer = HTTPBearer(auto_error=False)
+
+
+def require_note_key(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Security(note_bearer)],
+) -> None:
+    """Accept a note write only with the NOTE_API_KEY bearer token."""
+    if not NOTE_API_KEY:
+        # 503, not 401: no client token can succeed until the operator sets the key.
+        raise HTTPException(status_code=503, detail="Note writes are disabled")
+    if credentials is None or not secrets.compare_digest(
+        credentials.credentials.encode(), NOTE_API_KEY.encode()
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing bearer token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+@app.post("/api/notes", dependencies=[Depends(require_note_key)])
 async def create_note(request: NoteCreateRequest) -> ActivityItem:
     """Post an authenticated micro-note into the personal event stream."""
-    if NOTE_API_KEY and request.api_key != NOTE_API_KEY:
-        raise HTTPException(status_code=403, detail="Invalid API authorization key")
-
     import uuid
     note_id = f"note-{uuid.uuid4().hex[:12]}"
     title = request.title or (request.content[:60] + "..." if len(request.content) > 60 else request.content)

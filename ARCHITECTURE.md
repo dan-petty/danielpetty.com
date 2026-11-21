@@ -97,6 +97,7 @@ The `ActivityHarvester` daemon polls external platforms at bounded intervals wit
    - Entry date from `published`, else `updated`, stored as ISO 8601 UTC (`2021-09-14T10:00:00Z`), the GitHub `created_at` format. Entries with no date are skipped.
 3. **Micro-Notes**:
    - Ingested via authenticated REST API endpoint (`POST /api/notes`).
+   - Callers send `Authorization: Bearer <NOTE_API_KEY>`. While `NOTE_API_KEY` is empty, the endpoint refuses writes with `503`.
 
 ---
 
