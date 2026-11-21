@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     EVENT_DB_PATH: str = "/data/events.db"
     # The timeline page shows the Pixelfed link only when this has a value.
     PIXELFED_URL: HttpUrl | None = None
+    # Port of the Prometheus listener. No proxy routes this port, so it stays private.
+    METRICS_PORT: int = Field(default=9090, ge=1, le=65535)
 
     @field_validator("BLOG_RSS_URLS", mode="before")
     @classmethod

@@ -13,6 +13,7 @@ import httpx
 import pytest
 import uvicorn
 from httpx_sse import ServerSentEvent, connect_sse
+from prometheus_client import REGISTRY
 
 from src import main
 from src.db import ActivityStore
@@ -212,3 +213,28 @@ def test_last_event_id_after_newest_item_resumes_from_newest_item(
 
     assert init.id == str(_rowids(store)["note-1"])
     assert [json.loads(event.data)["id"] for event in items] == ["note-2"]
+
+
+def _sse_clients() -> float:
+    """Return the value of the open-stream gauge."""
+    value = REGISTRY.get_sample_value("event_stream_sse_clients")
+    assert value is not None, "the app exports no event_stream_sse_clients gauge"
+    return value
+
+
+def test_sse_clients_gauge_counts_open_stream(server_url: str) -> None:
+    """The gauge goes up when a stream opens and down when the client closes it."""
+    before = _sse_clients()
+
+    with _client(server_url) as client, connect_sse(client, "GET", STREAM) as source:
+        # Keep a reference to the iterator: when it is collected, httpx closes the stream.
+        events = source.iter_sse()
+        next(events)
+        while_open = _sse_clients()
+
+    assert while_open == before + 1
+    # The server sees the disconnect a short time after the client closes.
+    deadline = time.monotonic() + 5
+    while _sse_clients() != before and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert _sse_clients() == before

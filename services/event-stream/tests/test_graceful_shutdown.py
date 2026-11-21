@@ -60,6 +60,8 @@ def test_sigterm_ends_open_stream_and_stops_process_in_time(tmp_path: Path) -> N
         # No source is set, so the harvester sends no request.
         "GITHUB_USERNAME": "",
         "BLOG_RSS_URLS": "",
+        # A free port, so the metrics listener of the lifespan can bind.
+        "METRICS_PORT": str(_free_port()),
     }
     log_path = tmp_path / "uvicorn.log"
     with log_path.open("wb") as log:

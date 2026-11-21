@@ -15,8 +15,10 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from prometheus_client import start_http_server
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
+from src import metrics
 from src.activitypub import (
     build_actor,
     build_create_activity,
@@ -47,6 +49,7 @@ BLOG_RSS = [str(url) for url in settings.BLOG_RSS_URLS]
 HARVEST_INTERVAL = settings.HARVEST_INTERVAL_SECONDS
 DB_PATH = settings.EVENT_DB_PATH
 NOTE_API_KEY = settings.NOTE_API_KEY
+METRICS_PORT = settings.METRICS_PORT
 
 # The Cloudflare edge stops a proxied request that sends no data for 125 s.
 STREAM_PING_SECONDS = 15
@@ -76,9 +79,16 @@ async def _background_harvest_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """Application startup and shutdown management."""
+    """Application startup and shutdown management.
+
+    The Prometheus listener serves the metrics on METRICS_PORT, not on the app
+    port. The proxy sends each path of the app port to the app, so a /metrics
+    route there would be public.
+    """
     await store.initialize()
     logger.info("Activity database initialized at %s", DB_PATH)
+    metrics_server, metrics_thread = start_http_server(METRICS_PORT)
+    logger.info("Metrics listener started on port %d", METRICS_PORT)
     harvest_task = asyncio.create_task(_background_harvest_loop())
     yield
     harvest_task.cancel()
@@ -87,6 +97,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except asyncio.CancelledError:
         pass
     logger.info("Background harvester terminated cleanly.")
+    # shutdown() waits until the serve loop of the listener thread ends.
+    await asyncio.to_thread(metrics_server.shutdown)
+    metrics_server.server_close()
+    metrics_thread.join()
+    logger.info("Metrics listener stopped.")
 
 
 app = FastAPI(
@@ -257,16 +272,19 @@ async def _stream_items(
     """Yield an init event, then each item stored after rowid cursor, with its rowid as id.
 
     The generator ends when shutdown is set, so the stream ends with its last chunk.
+    The open-stream gauge counts the generator from its start until it closes.
+    sse-starlette closes or cancels the generator when the client disconnects.
     """
-    yield ServerSentEvent(data='{"type":"init"}', id=str(cursor))
-    while not shutdown.is_set():
-        rows = await store.get_after(cursor, limit=STREAM_BATCH)
-        for rowid, item in rows:
-            cursor = rowid
-            yield ServerSentEvent(data=item.model_dump_json(), id=str(rowid))
-        if len(rows) < STREAM_BATCH:
-            with anyio.move_on_after(STREAM_POLL_SECONDS):
-                await shutdown.wait()
+    with metrics.SSE_CLIENTS.track_inprogress():
+        yield ServerSentEvent(data='{"type":"init"}', id=str(cursor))
+        while not shutdown.is_set():
+            rows = await store.get_after(cursor, limit=STREAM_BATCH)
+            for rowid, item in rows:
+                cursor = rowid
+                yield ServerSentEvent(data=item.model_dump_json(), id=str(rowid))
+            if len(rows) < STREAM_BATCH:
+                with anyio.move_on_after(STREAM_POLL_SECONDS):
+                    await shutdown.wait()
 
 
 @app.get("/api/stream/events")
