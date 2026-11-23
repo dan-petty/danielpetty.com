@@ -1,0 +1,40 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: danielpetty-com
+
+resources:
+  - serviceaccount.yaml
+  - pvc.yaml
+  - service.yaml
+  - deployment.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+  - secrets.yaml
+
+images:
+  - name: ghcr.io/dan-petty/danielpetty.com/event-stream
+    newTag: main
+
+configMapGenerator:
+  - name: event-stream
+    literals:
+      - APP_DOMAIN=danielpetty-com.example.com
+      - BLOG_RSS_URLS=
+      - HARVEST_INTERVAL_SECONDS=300
+      - EVENT_DB_PATH=/data/events.db
+      - FORWARDED_ALLOW_IPS=*
+  - name: event-stream-alerts
+    files:
+      - alerts.yaml
+    options:
+      labels:
+        prometheus-rule: "true"
+      disableNameSuffixHash: true
+  - name: event-stream-dashboard
+    files:
+      - event-stream.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+      disableNameSuffixHash: true

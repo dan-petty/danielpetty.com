@@ -6,6 +6,42 @@ This document describes the architectural layout, communication flows, protocols
 
 ## 1. System Topology
 
+### Hosted Cluster Topology
+
+```
+                  ┌──────────────────────────────────────────────┐
+                  │          Cloudflare Edge Network             │
+                  │   • Universal SSL / Cloudflare Access        │
+                  │   • DDoS Protection & Wildcard Edge Route    │
+                  └───────────────────────┬──────────────────────┘
+                                          │ Cloudflare Tunnel (*.<domain>)
+                                          ▼
+                  ┌──────────────────────────────────────────────┐
+                  │              k3s Cluster Node                │
+                  │                                              │
+                  │   ┌──────────────────────────────────────┐   │
+                  │   │      Traefik Ingress Controller      │   │
+                  │   │   • Host Routing (web entrypoint)    │   │
+                  │   │   • Security Headers Middleware      │   │
+                  │   │   • Rate & In-Flight Limiters        │   │
+                  │   └───────────────────┬──────────────────┘   │
+                  │                       │ TCP :8000            │
+                  │   ┌───────────────────▼──────────────────┐   │
+                  │   │    event-stream Deployment (1 Pod)   │   │
+                  │   │   • FastAPI / Python 3.13            │   │
+                  │   │   • In-Process Activity Harvester    │   │
+                  │   │   • Prometheus Metrics (:9090)       │   │
+                  │   └───────────────────┬──────────────────┘   │
+                  │                       │ ReadWriteOnce        │
+                  │   ┌───────────────────▼──────────────────┐   │
+                  │   │  local-path-retain PersistentVolume  │   │
+                  │   │   • SQLite Storage (/data/events.db) │   │
+                  │   └──────────────────────────────────────┘   │
+                  └──────────────────────────────────────────────┘
+```
+
+### Local Development Topology
+
 ```
                   ┌──────────────────────────────────────────────┐
                   │                 Public Internet              │
@@ -52,9 +88,22 @@ This document describes the architectural layout, communication flows, protocols
 
 ## 2. Ingress Routing
 
-Caddy has one site block for each domain. The Fediverse uses RFC 7033 WebFinger discovery (`/.well-known/webfinger?resource=acct:...`) to find actors. Each domain answers WebFinger for its own accounts, so Caddy needs no WebFinger route. The event stream answers for `@dan@danielpetty.com`. Pixelfed answers for its accounts on `pixelfed.danielpetty.com`.
+### Hosted Cluster Routing Table
 
-### Routing Table
+The authoritative hosted deployment runs on the k3s cluster behind Cloudflare Zero Trust:
+
+| Ingress Host | Path | Target Backend | Middlewares / Limits |
+|---|---|---|---|
+| `danielpetty-com.<domain>` | `/` | `event-stream:8000` | `security-headers` |
+| `danielpetty-com.<domain>` | `/api/notes` | `event-stream:8000` | `security-headers`, `notes-rate-limit`, `notes-body-limit` |
+| `danielpetty-com.<domain>` | `/api/stream/events` | `event-stream:8000` | `security-headers`, `stream-in-flight` |
+
+Public traffic arrives through the Cloudflare edge tunnel (`*.<domain>`), enters Traefik via the `web` entrypoint,
+and reaches internal ClusterIP services.
+
+### Local Development Routing Table
+
+Caddy provides edge routing for local development:
 
 | Hostname | Path | Target Backend | Purpose |
 |---|---|---|---|
@@ -149,3 +198,43 @@ Provides fast in-memory key-value caching, session state, and the queue backbone
 6. **Content-Security-Policy**: The `event-stream` app sets the policy on each of its own responses (`src/security.py`). Thus the policy holds behind Caddy, behind Traefik on k3s, or with no proxy. Caddy does not set the policy, so Pixelfed does not get it. The policy allows scripts and styles from the same origin only, plus the Google Fonts stylesheet and font origins. It allows no inline script or style.
 7. **Output Escaping**: The timeline puts activity text into the page with `textContent` only, and it makes a link only for an `http:` or `https:` URL. The ActivityPub Note escapes the title, content and URL before it puts them into its HTML `content`. Jinja2 templates with autoescape render the timeline page and the note page, so a setting or a note cannot add markup to them.
 8. **Private Metrics Port**: The `event-stream` service serves its Prometheus metrics on port 9090, not on the app port 8000. Caddy sends each path of port 8000 to the app, so the app has no `/metrics` route. No proxy routes port 9090, and Compose maps it to no host port.
+
+---
+
+## 6. Dependencies and Failure Modes
+
+The hosted `event-stream` service relies on the following infrastructure components:
+
+| Dependency | Purpose | Failure Mode | Impact and Recovery |
+|---|---|---|---|
+| Cloudflare Tunnel | Public ingress | Tunnel disconnects | Edge returns 502. Tunnel reconnects automatically. |
+| Traefik Ingress | Ingress routing | Controller pod fails | Traffic stops. Kubernetes restarts Traefik daemon. |
+| Local-Path Volume | SQLite storage | Volume mount failure | Pod enters CrashLoopBackOff. Data remains on disk. |
+| External Secrets | Secret sync | Operator fails | Pod waits for Secret. Sync resumes when operator recovers. |
+| Upstream Feeds | Event sources | Network timeout or 5xx | Harvester retries next tick. Alert fires after 1 hour. |
+| CoreDNS | DNS egress | DNS failure | Harvester egress fails. Health probes continue to pass. |
+
+---
+
+## 7. Architecture Exceptions
+
+This section records architectural exceptions approved for the hosted deployment:
+
+- **RL1 (Single Replica and No PodDisruptionBudget)**:
+  The `event-stream` Deployment specifies `replicas: 1` and does not configure a PodDisruptionBudget.
+  The service uses an embedded SQLite database on a `ReadWriteOnce` `local-path` volume.
+  SQLite does not support concurrent multi-pod writers.
+  A PodDisruptionBudget on a single-replica workload blocks voluntary node drains.
+  The RL1 exception records this constraint.
+
+- **WK1 (In-Process Harvester Background Task)**:
+  The `ActivityHarvester` runs as an asynchronous background task inside the FastAPI application process.
+  The architecture does not use a separate worker pod or a distributed task queue.
+  This design keeps resource usage low for a personal workload.
+  The WK1 exception records this in-process worker model.
+
+- **ST5 (Single-Node Volume Retention Before Remote Backup)**:
+  The event store persists on one worker node with the `local-path-retain` storage class.
+  Argo CD annotations set `Prune=false` and `Delete=false` on the persistent volume claim.
+  Off-node replication and automated remote backups are deferred to issue #33.
+  The ST5 exception records this single-node storage model until backup automation ships.

@@ -10,6 +10,17 @@ permissions:
   contents: read
 
 jobs:
+  validate-k8s:
+    name: Validate K8s
+    permissions:
+      contents: read
+    uses: dan-petty/infra/.github/workflows/k8s-validate.yml@bfa5302a9ccba4c82575a4f76522e0c187cc0c0a # v0.20.0
+    with:
+      kustomize-roots: |
+        k8s
+      promtool-rules: |
+        k8s/event-stream/alerts.yaml
+
   test-event-stream:
     name: Test & Lint Event Stream Service
     runs-on: ubuntu-latest

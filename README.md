@@ -56,13 +56,53 @@ graph TD
 
 ---
 
-## Quickstart & Deployment
+## Hosted Deployment
+
+The authoritative hosted deployment runs on the k3s cluster at `danielpetty-com.<domain>`.
+
+### Ingress & Traffic Flow
+1. **Cloudflare Edge**: Terminates external TLS and routes requests through the Cloudflare wildcard tunnel (`*.<domain>`).
+2. **Traefik Ingress**: Directs traffic from the `web` entrypoint to internal ClusterIP services based on hostname
+   and path rules.
+3. **Event Stream Service**: Receives HTTP traffic on port 8000. Traefik rate limit, body limit, and in-flight request
+   middlewares protect public routes.
+4. **Metrics**: Prometheus scrapes internal telemetry on private port 9090 from the `monitoring` namespace.
+
+### GitOps & Delivery
+- **Argo CD**: Application `danielpetty-com` synchronizes declarative manifests from path `k8s` on `main`.
+- **Image Updater**: Monitors `ghcr.io/dan-petty/danielpetty.com/event-stream:main` and writes the latest digest
+  directly into the Application state.
+- **External Secrets Operator**: Syncs secrets from the `store` SecretStore in `danielpetty-com-secrets`.
+
+### Rollback Runbook
+To roll back a faulty release:
+1. Revert the faulty commit on `main` and push the revert:
+   ```bash
+   git revert <commit-sha>
+   git push origin main
+   ```
+2. The CI workflow builds and publishes a new image tag to GHCR.
+3. Argo CD Image Updater detects the new image within about 2 minutes and updates the Application digest.
+4. Verify deployment rollout:
+   ```bash
+   kubectl -n danielpetty-com rollout status deployment/event-stream
+   ```
+
+### Grafana Dashboard Generation
+The SRE dashboard spec is maintained in `k8s/event-stream/dashboard.toml`. To regenerate the dashboard JSON:
+```bash
+python -m devops_cli.grafana.service_dashboard k8s/event-stream/dashboard.toml
+```
+The output `k8s/event-stream/event-stream.json` is packaged into ConfigMap `event-stream-dashboard`.
+
+---
+
+## Local Development Stack
+
+Docker Compose provides the local development stack for testing on a workstation.
 
 ### 1. Prerequisites
 - Docker Engine $\ge 24.0$ with Docker Compose v2.
-- DNS A/AAAA records pointed to your server:
-  - `danielpetty.com`
-  - `pixelfed.danielpetty.com`
 
 ### 2. Configuration
 Copy the two example configuration files:
