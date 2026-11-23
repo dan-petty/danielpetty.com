@@ -1,8 +1,8 @@
 # Build stage: install the dependencies from uv.lock with a pinned uv.
 # This follows https://docs.astral.sh/uv/guides/integration/docker/
-FROM python:3.13-slim AS builder
+FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS builder
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d /uv /bin/uv
 
 # Compile bytecode at build time. Copy packages out of the cache mount,
 # because the cache is on a different file system. Use the Python of this
@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-install-project
 
 # Final runtime image
-FROM python:3.13-slim AS runner
+FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS runner
 
 WORKDIR /app
 
