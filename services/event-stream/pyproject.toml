@@ -3,7 +3,7 @@ name = "event-stream"
 version = "0.1.0"
 description = "Personal public internet activity stream and ActivityPub actor for danielpetty.com"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12.16"
 dependencies = [
     "aiosqlite>=0.22.1",
     "anyio>=4.16.0",
