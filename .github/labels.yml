@@ -111,6 +111,10 @@
   color: "5319E7"
   description: "Docker container images, DevContainers, and infrastructure tooling"
 
+- name: "scope/k8s"
+  color: "326CE5"
+  description: "Kubernetes manifests, Kustomize overlays and cluster resources"
+
 - name: "scope/deps"
   color: "DCDCD6"
   description: "Dependency pins, upgrades and the supply chain"
