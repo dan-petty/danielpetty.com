@@ -12,6 +12,12 @@
         "ghcr.io/dan-petty/danielpetty.com/event-stream"
       ],
       "enabled": false
+    },
+    {
+      "matchPackageNames": [
+        "ghcr.io/jippi/docker-pixelfed"
+      ],
+      "automerge": false
     }
   ]
 }

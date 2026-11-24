@@ -146,6 +146,31 @@ docker compose exec -u www-data pixelfed-app php artisan user:create
 
 ---
 
+## Hosted Pixelfed on Kubernetes
+
+Pixelfed runs on the cluster in namespace `danielpetty-com-pixelfed`.
+Traffic routes to `pixelfed-danielpetty-com.<domain>` through Traefik and Cloudflare Access.
+Federation is disabled (`ACTIVITY_PUB=false`) on this temporary host.
+The move to the final domain will be a new installation.
+
+### 1. Admin Account Creation
+Create the initial administrator account on the cluster:
+
+```bash
+kubectl -n danielpetty-com-pixelfed exec -it deploy/pixelfed-web -- gosu www-data php artisan user:create
+```
+
+### 2. Operational Considerations
+- **Offline APP_KEY**: Keep an offline copy of `APP_KEY` from Secret `danielpetty-com-pixelfed.pixelfed-app-key` in `danielpetty-com-secrets`. A future restore requires this key (#34).
+- **Database Migrations**: Schema migrations only move forward. A downgrade after a migration requires a point-in-time restore (#34).
+- **Architecture Exceptions**:
+  - The image entrypoint starts as root to adjust file ownership.
+  - The container requires a writable root filesystem for template rendering.
+  - The namespace enforces Pod Security `baseline`.
+  - Web and worker pods share one ReadWriteOnce volume `pixelfed-storage` on one node.
+
+---
+
 ## Operational Runbook
 
 | Action | Command |
