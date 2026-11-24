@@ -8,3 +8,15 @@ resources:
   - networkpolicy.yaml
   - secrets.yaml
   - valkey
+  - pvc.yaml
+  - service.yaml
+  - ingress.yaml
+  - deployment.yaml
+  - job.yaml
+
+components:
+  - settings
+
+images:
+  - name: ghcr.io/jippi/docker-pixelfed
+    newTag: v0.15.2-docker0-apache-8.4-bookworm@sha256:22b86f9b3f19d7c527d0335fd0325b04561397592949018aee74009ceb061322

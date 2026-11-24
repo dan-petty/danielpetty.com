@@ -21,6 +21,7 @@ jobs:
         k8s/pixelfed
       promtool-rules: |
         k8s/event-stream/alerts.yaml
+      trivy-ignorefile: .trivyignore.yaml
 
   test-event-stream:
     name: Test & Lint Event Stream Service

@@ -190,6 +190,16 @@ The hosted deployment runs Valkey on the cluster for `pixelfed-valkey`.
 It provides key-value caching, session state, and the queue backbone for Laravel Horizon workers.
 The local Compose development stack keeps its Redis 7 record until #35.
 
+### Pixelfed Web on the Cluster (`pixelfed-web`)
+The hosted deployment runs Pixelfed web pods on the cluster in namespace `danielpetty-com-pixelfed`.
+Traffic routes to `pixelfed-danielpetty-com.<domain>` through Traefik and Cloudflare Access.
+Federation is disabled (`ACTIVITY_PUB=false`) on this temporary host.
+The move to the final domain will be a new installation.
+The workload persists uploads and setup markers to PVC `pixelfed-storage` on `local-path-retain` (20Gi).
+Database migrations only move forward.
+A downgrade after a migration requires a point-in-time restore (#34).
+Operators must keep an offline copy of `APP_KEY` from `danielpetty-com-pixelfed.pixelfed-app-key` in `danielpetty-com-secrets`.
+
 ---
 
 ## 5. Security & Isolation Model
@@ -242,3 +252,12 @@ This section records architectural exceptions approved for the hosted deployment
   Argo CD annotations set `Prune=false` and `Delete=false` on the persistent volume claim.
   Off-node replication and automated remote backups are deferred to issue #33.
   The ST5 exception records this single-node storage model until backup automation ships.
+
+- **SC1 (Pixelfed Root Entrypoint and Writable Filesystem)**:
+  The Pixelfed image entrypoint starts as root to change file ownership and render templates into `/etc`.
+  The container drops all capabilities except `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, and `SETUID`.
+  Namespace `danielpetty-com-pixelfed` enforces Pod Security `baseline` to admit this workload.
+
+- **ST6 (Pixelfed Shared ReadWriteOnce Volume)**:
+  Pixelfed web and worker pods share one ReadWriteOnce persistent volume claim `pixelfed-storage`.
+  Image resizing and upload pipelines require shared local filesystem access across pods on the node.

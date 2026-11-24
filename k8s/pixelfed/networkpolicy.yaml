@@ -11,7 +11,6 @@ spec:
       cnpg.io/cluster: pixelfed-db
   policyTypes:
     - Ingress
-    - Egress
   ingress:
     - from:
         - podSelector:
@@ -36,14 +35,57 @@ spec:
       ports:
         - protocol: TCP
           port: 9187
-  egress:
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except:
-              - 169.254.169.254/32
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pixelfed-web-ingress
+  labels:
+    app.kubernetes.io/name: pixelfed-web
+    app.kubernetes.io/part-of: pixelfed
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: pixelfed-web
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
       ports:
         - protocol: TCP
-          port: 443
+          port: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pixelfed-egress
+  labels:
+    app.kubernetes.io/name: pixelfed
+    app.kubernetes.io/part-of: pixelfed
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: pixelfed
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: pixelfed-db
+      ports:
         - protocol: TCP
-          port: 6443
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: valkey
+      ports:
+        - protocol: TCP
+          port: 6379

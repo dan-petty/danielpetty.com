@@ -1,0 +1,152 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pixelfed-setup
+  labels:
+    app.kubernetes.io/name: pixelfed-setup
+    app.kubernetes.io/part-of: pixelfed
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    ignore-check.kube-linter.io/run-as-non-root: "Pixelfed upstream entrypoint starts as root to configure permissions and setup"
+    ignore-check.kube-linter.io/no-read-only-root-fs: "Pixelfed upstream entrypoint writes runtime configs"
+    ignore-check.kube-linter.io/no-liveness-probe: "batch Job runs to completion"
+    ignore-check.kube-linter.io/no-readiness-probe: "batch Job runs to completion"
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pixelfed-setup
+        app.kubernetes.io/part-of: pixelfed
+    spec:
+      restartPolicy: OnFailure
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: init-env
+          image: docker.io/library/busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+          command:
+            - sh
+            - -c
+            - cp /config/.env /env-dir/.env
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          volumeMounts:
+            - name: env-config
+              mountPath: /config
+            - name: env-dir
+              mountPath: /env-dir
+      containers:
+        - name: pixelfed-setup
+          image: ghcr.io/jippi/docker-pixelfed
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            seccompProfile:
+              type: RuntimeDefault
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - SETGID
+                - SETUID
+          command:
+            - bash
+            - -c
+            - |
+              mkdir -p /var/www/storage/docker/once
+              touch /var/www/storage/docker/once/key:generate
+              if [ ! -f /var/www/storage/docker/once/storage:link ]; then
+                gosu www-data php artisan storage:link
+                touch /var/www/storage/docker/once/storage:link
+              fi
+              if [ ! -f /var/www/storage/docker/once/import:cities ]; then
+                gosu www-data php artisan import:cities
+                touch /var/www/storage/docker/once/import:cities
+              fi
+              gosu www-data php artisan migrate --force
+          env:
+            - name: DOCKER_APP_RUN_ONE_TIME_SETUP_TASKS
+              value: "0"
+            - name: ACTIVITY_PUB
+              value: "false"
+            - name: OPEN_REGISTRATION
+              value: "false"
+            - name: APP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: pixelfed-app-key
+                  key: APP_KEY
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: pixelfed-db-app
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pixelfed-db-app
+                  key: password
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pixelfed-valkey
+                  key: password
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: env-dir
+              mountPath: /var/www/.env
+              subPath: .env
+            - name: bootstrap-cache
+              mountPath: /var/www/bootstrap/cache
+            - name: storage
+              mountPath: /var/www/storage
+      volumes:
+        - name: env-config
+          configMap:
+            name: pixelfed-env
+        - name: env-dir
+          emptyDir: {}
+        - name: bootstrap-cache
+          emptyDir: {}
+        - name: storage
+          persistentVolumeClaim:
+            claimName: pixelfed-storage
