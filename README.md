@@ -14,17 +14,12 @@ Personal containerized Fediverse server for [danielpetty.com](https://danielpett
    - **ActivityPub Actor (`@dan@danielpetty.com`)**: Full W3C ActivityStreams 2.0 OrderedCollection outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and RFC 7033 WebFinger support. Each object (`/objects/<id>`), activity (`/activities/<id>`) and note page (`/notes/<id>`) that the outbox emits resolves. The actor is read-only: it has no inbox, so you cannot follow it. To follow, use the Pixelfed account `@dan@pixelfed.danielpetty.com`.
    - **Real-Time Stream**: Server-Sent Events (`/api/stream/events`) and JSON Feed v1.1 (`/feed.json`) syndication.
    - **Interactive Timeline**: Clean, modern, responsive dark-mode timeline displaying live events to web visitors.
-   - **Content-Security-Policy**: The app sets the policy on each of its responses, so the policy holds behind any reverse proxy (Caddy or Traefik). The timeline shows activity text as text and links only `http:` and `https:` URLs.
+   - **Content-Security-Policy**: The app sets the policy on each of its responses, so the policy holds behind Traefik or on local development. The timeline shows activity text as text and links only `http:` and `https:` URLs.
 
 2. **Pixelfed Image Server (`pixelfed-app`)**:
    - Federated photo-sharing platform running on `pixelfed.danielpetty.com`.
    - Complete background processing via Laravel Horizon (`pixelfed-worker`) and periodic task scheduling (`pixelfed-scheduler`).
-   - Backed by PostgreSQL 16 and Redis 7 / Valkey.
-
-3. **Caddy Edge Gateway (`caddy`)**:
-   - Automated HTTPS via Let's Encrypt / ZeroSSL with HTTP/3 support.
-   - Host-based routing: `danielpetty.com` goes to the Event Stream and `pixelfed.danielpetty.com` goes to Pixelfed.
-   - Hardened security headers (HSTS, X-Frame-Options, Referrer-Policy) and static asset caching.
+   - Backed by PostgreSQL 17 and Valkey.
 
 ---
 
@@ -32,12 +27,10 @@ Personal containerized Fediverse server for [danielpetty.com](https://danielpett
 
 ```mermaid
 graph TD
-    Client["Internet / Fediverse"] -->|HTTPS :443| Caddy["Caddy Edge Ingress"]
+    Client["Client / Browser"] -->|"http://127.0.0.1:8000"| EventStream["Event Stream Service (FastAPI)"]
+    Client -->|"http://127.0.0.1:8080"| PixelfedApp["Pixelfed App (PHP / Apache)"]
     
     subgraph "danielpetty.com Container Stack"
-        Caddy -->|"danielpetty.com (all paths)"| EventStream["Event Stream Service (FastAPI)"]
-        Caddy -->|"pixelfed.danielpetty.com (all paths)"| PixelfedApp["Pixelfed App (PHP / Apache)"]
-        
         subgraph "Personal Event Stream"
             EventStream --> Harvester["Activity Harvester (GitHub / RSS / Notes)"]
             EventStream --> EventDB[(Event Store / SQLite)]
@@ -46,8 +39,8 @@ graph TD
         subgraph "Pixelfed Stack"
             PixelfedApp --> PixelfedWorker["Pixelfed Worker (Horizon)"]
             PixelfedApp --> PixelfedCron["Pixelfed Scheduler"]
-            PixelfedApp --> PixelfedDB[(PostgreSQL 16)]
-            PixelfedApp --> PixelfedRedis[(Redis 7 / Valkey)]
+            PixelfedApp --> PixelfedDB[(PostgreSQL 17)]
+            PixelfedApp --> PixelfedRedis[(Valkey)]
             PixelfedWorker --> PixelfedDB
             PixelfedWorker --> PixelfedRedis
         end
@@ -114,7 +107,6 @@ cp pixelfed.env.example pixelfed.env
 
 `.env` holds the stack settings. Update these values:
 - `DB_PASSWORD`: Set a secure PostgreSQL database password.
-- `ADMIN_EMAIL`: Email for Let's Encrypt TLS certificate notifications.
 - `GITHUB_TOKEN`: (Optional) GitHub Personal Access Token to avoid unauthenticated rate limits.
 - `NOTE_API_KEY`: Bearer token for `POST /api/notes`. While it is empty, the service refuses note writes.
 

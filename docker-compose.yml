@@ -7,16 +7,16 @@
 # ------------------------------------------------------------------------------
 # Laravel reads pixelfed.env, mounted writable at /var/www/.env. On the first
 # start, the image entrypoint writes APP_KEY into that file and runs the
-# migrations. The values below come from the stack .env: Caddy reads the same
+# migrations. The values below come from the stack .env: pixelfed-app reads
 # PIXELFED_DOMAIN, and pixelfed-db reads the same DB_* values.
 x-pixelfed: &pixelfed
   image: ghcr.io/jippi/docker-pixelfed:v0.15.2-docker0-apache-8.4-bookworm
   restart: unless-stopped
   environment:
-    APP_DOMAIN: "${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
-    APP_URL: "https://${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
-    ADMIN_DOMAIN: "${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
-    SESSION_DOMAIN: "${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}"
+    APP_DOMAIN: "${PIXELFED_DOMAIN:-localhost}"
+    APP_URL: "http://${PIXELFED_DOMAIN:-localhost}:8080"
+    ADMIN_DOMAIN: "${PIXELFED_DOMAIN:-localhost}"
+    SESSION_DOMAIN: "${PIXELFED_DOMAIN:-localhost}"
     DB_DATABASE: ${DB_DATABASE:-pixelfed}
     DB_USERNAME: ${DB_USERNAME:-pixelfed}
     DB_PASSWORD: ${DB_PASSWORD}
@@ -30,31 +30,6 @@ x-pixelfed: &pixelfed
 
 services:
   # ----------------------------------------------------------------------------
-  # Edge Gateway & Reverse Proxy (Automatic HTTPS via Let's Encrypt)
-  # ----------------------------------------------------------------------------
-  caddy:
-    image: caddy:2-alpine
-    container_name: caddy
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:-danielpetty.com}
-      PIXELFED_DOMAIN: ${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-contact@danielpetty.com}
-    volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - event-stream
-      - pixelfed-app
-    networks:
-      - fediverse-net
-
-  # ----------------------------------------------------------------------------
   # Personal Event Stream & ActivityPub Actor Service
   # ----------------------------------------------------------------------------
   event-stream:
@@ -63,8 +38,10 @@ services:
       dockerfile: Dockerfile
     container_name: event-stream
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
     environment:
-      APP_DOMAIN: ${APP_DOMAIN:-danielpetty.com}
+      APP_DOMAIN: ${APP_DOMAIN:-localhost}
       PORT: ${EVENT_STREAM_PORT:-8000}
       ACTOR_NAME: ${EVENT_STREAM_ACTOR_NAME:-dan}
       DISPLAY_NAME: ${EVENT_STREAM_DISPLAY_NAME:-Daniel Petty}
@@ -75,7 +52,7 @@ services:
       BLOG_RSS_URLS: ${BLOG_RSS_URLS:-}
       HARVEST_INTERVAL_SECONDS: ${HARVEST_INTERVAL_SECONDS:-300}
       EVENT_DB_PATH: ${EVENT_DB_PATH:-/data/events.db}
-      PIXELFED_URL: ${PIXELFED_URL:-https://pixelfed.danielpetty.com}
+      PIXELFED_URL: ${PIXELFED_URL:-http://localhost:8080}
     volumes:
       - event_data:/data
     networks:
@@ -93,13 +70,15 @@ services:
   pixelfed-app:
     <<: *pixelfed
     container_name: pixelfed-app
+    ports:
+      - "127.0.0.1:8080:80"
     depends_on:
       pixelfed-db:
         condition: service_healthy
       pixelfed-redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl --fail --silent --output /dev/null --header 'Host: ${PIXELFED_DOMAIN:-pixelfed.danielpetty.com}' http://localhost/api/service/health-check"]
+      test: ["CMD-SHELL", "curl --fail --silent --output /dev/null --header 'Host: ${PIXELFED_DOMAIN:-localhost}' http://localhost/api/service/health-check"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -134,10 +113,10 @@ services:
       - pixelfed-app
 
   # ----------------------------------------------------------------------------
-  # Pixelfed Database (PostgreSQL 16)
+  # Pixelfed Database (PostgreSQL 17)
   # ----------------------------------------------------------------------------
   pixelfed-db:
-    image: postgres:19-alpine
+    image: postgres:17-alpine@sha256:e80acae3f1109e8e4533618b594918936f2858c63afc7204c4773148a673add8
     container_name: pixelfed-db
     restart: unless-stopped
     environment:
@@ -155,13 +134,13 @@ services:
       - fediverse-net
 
   # ----------------------------------------------------------------------------
-  # Pixelfed In-Memory Cache & Queue Broker (Redis 7)
+  # Pixelfed In-Memory Cache & Queue Broker (Valkey)
   # ----------------------------------------------------------------------------
   pixelfed-redis:
-    image: redis:8-alpine
+    image: valkey/valkey:8-alpine@sha256:bba7a8ff03d38e61a98c3ce3d37ababcff29ff73b8e0ee06a1b14a22a1fa1005
     container_name: pixelfed-redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["valkey-server", "--appendonly", "yes"]
     volumes:
       - redis_data:/data
     healthcheck:
@@ -176,8 +155,6 @@ services:
 # Storage Volumes & Networks
 # ------------------------------------------------------------------------------
 volumes:
-  caddy_data:
-  caddy_config:
   event_data:
   pixelfed_storage:
   postgres_data:
