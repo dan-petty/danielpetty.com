@@ -18,6 +18,7 @@ jobs:
     with:
       kustomize-roots: |
         k8s
+        k8s/pixelfed
       promtool-rules: |
         k8s/event-stream/alerts.yaml
 

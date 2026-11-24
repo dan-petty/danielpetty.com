@@ -180,8 +180,10 @@ CREATE INDEX idx_activities_published ON activities (published_at DESC);
 CREATE INDEX idx_activities_source ON activities (source);
 ```
 
-### PostgreSQL 16 (`pixelfed-db`)
-Houses relational data for Pixelfed, including users, posts, media records, follower relationships, and ActivityPub delivery logs.
+### PostgreSQL 17 on CloudNativePG (`pixelfed-db`)
+The hosted deployment runs PostgreSQL 17 on CloudNativePG for `pixelfed-db`.
+It stores relational data for Pixelfed, including users, posts, media records, follower relationships, and ActivityPub delivery logs.
+The local Compose development stack keeps its separate database record until #35.
 
 ### Redis 7 (`pixelfed-redis`)
 Provides fast in-memory key-value caching, session state, and the queue backbone for Laravel Horizon workers handling image processing and ActivityPub federated broadcasts.
