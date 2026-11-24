@@ -185,8 +185,10 @@ The hosted deployment runs PostgreSQL 17 on CloudNativePG for `pixelfed-db`.
 It stores relational data for Pixelfed, including users, posts, media records, follower relationships, and ActivityPub delivery logs.
 The local Compose development stack keeps its separate database record until #35.
 
-### Redis 7 (`pixelfed-redis`)
-Provides fast in-memory key-value caching, session state, and the queue backbone for Laravel Horizon workers handling image processing and ActivityPub federated broadcasts.
+### Valkey on the Cluster (`pixelfed-valkey`)
+The hosted deployment runs Valkey on the cluster for `pixelfed-valkey`.
+It provides key-value caching, session state, and the queue backbone for Laravel Horizon workers.
+The local Compose development stack keeps its Redis 7 record until #35.
 
 ---
 
