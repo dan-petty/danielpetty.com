@@ -10,7 +10,7 @@
 # migrations. The values below come from the stack .env: pixelfed-app reads
 # PIXELFED_DOMAIN, and pixelfed-db reads the same DB_* values.
 x-pixelfed: &pixelfed
-  image: ghcr.io/jippi/docker-pixelfed:v0.15.2-docker0-apache-8.4-bookworm
+  image: ghcr.io/jippi/docker-pixelfed:v0.15.2-docker0-apache-8.4-bookworm@sha256:22b86f9b3f19d7c527d0335fd0325b04561397592949018aee74009ceb061322
   restart: unless-stopped
   environment:
     APP_DOMAIN: "${PIXELFED_DOMAIN:-localhost}"
