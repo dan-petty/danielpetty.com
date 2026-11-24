@@ -97,6 +97,8 @@ The authoritative hosted deployment runs on the k3s cluster behind Cloudflare Ze
 | `danielpetty-com.<domain>` | `/` | `event-stream:8000` | `security-headers` |
 | `danielpetty-com.<domain>` | `/api/notes` | `event-stream:8000` | `security-headers`, `notes-rate-limit`, `notes-body-limit` |
 | `danielpetty-com.<domain>` | `/api/stream/events` | `event-stream:8000` | `security-headers`, `stream-in-flight` |
+| `pixelfed-danielpetty-com.<domain>` | `/storage`, `/media`, `/custom-emojis` | `pixelfed-web:80` | `security-headers`, `media-cache` |
+| `pixelfed-danielpetty-com.<domain>` | `/` | `pixelfed-web:80` | `security-headers` |
 
 Public traffic arrives through the Cloudflare edge tunnel (`*.<domain>`), enters Traefik via the `web` entrypoint,
 and reaches internal ClusterIP services.
@@ -200,6 +202,16 @@ Database migrations only move forward.
 A downgrade after a migration requires a point-in-time restore (#34).
 Operators must keep an offline copy of `APP_KEY` from `danielpetty-com-pixelfed.pixelfed-app-key` in `danielpetty-com-secrets`.
 
+### Pixelfed Horizon Worker on the Cluster (`pixelfed-horizon`)
+The hosted deployment runs the Laravel Horizon queue worker via `gosu www-data php artisan horizon` with `replicas: 1`.
+It processes background jobs such as image resize and media optimization pipelines.
+The worker mounts the shared `pixelfed-storage` volume at `/var/www/storage`.
+Liveness probes check process health using `gosu www-data php artisan horizon:status`.
+
+### Pixelfed Scheduler on the Cluster (`pixelfed-scheduler`)
+The hosted deployment runs the Laravel scheduler via `gosu www-data php artisan schedule:work` with `replicas: 1` and strategy `Recreate`.
+It runs periodic background tasks and cron jobs as a singleton Deployment.
+
 ---
 
 ## 5. Security & Isolation Model
@@ -261,3 +273,8 @@ This section records architectural exceptions approved for the hosted deployment
 - **ST6 (Pixelfed Shared ReadWriteOnce Volume)**:
   Pixelfed web and worker pods share one ReadWriteOnce persistent volume claim `pixelfed-storage`.
   Image resizing and upload pipelines require shared local filesystem access across pods on the node.
+
+- **WK2 (Pixelfed Scheduler as a Deployment with Recreate Strategy)**:
+  The Laravel scheduler runs as Deployment `pixelfed-scheduler` using `gosu www-data php artisan schedule:work` with `replicas: 1` and strategy `Recreate`.
+  Running a CronJob each minute would start 1,440 pods per day and invoke the container root entrypoint repeatedly.
+  The Deployment with `Recreate` strategy ensures exactly one scheduler instance runs without duplicate job execution during rollouts.

@@ -5,6 +5,8 @@ misconfigurations:
   - id: KSV-0014
     paths:
       - "*/danielpetty-com-pixelfed/Deployment-pixelfed-web.yaml"
+      - "*/danielpetty-com-pixelfed/Deployment-pixelfed-horizon.yaml"
+      - "*/danielpetty-com-pixelfed/Deployment-pixelfed-scheduler.yaml"
       - "*/danielpetty-com-pixelfed/Job-pixelfed-setup.yaml"
     statement: >-
       Pixelfed upstream Apache and PHP entrypoints render templates into /etc and write runtime files (dan-petty/danielpetty.com#31)
