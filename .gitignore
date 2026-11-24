@@ -41,3 +41,6 @@ Thumbs.db
 .idea/
 *.swp
 *~
+
+# Agent files and local cache
+.data/

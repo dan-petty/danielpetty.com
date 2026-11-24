@@ -6,3 +6,5 @@ namespace: danielpetty-com-pixelfed
 resources:
   - cluster.yaml
   - networkpolicy.yaml
+  - secrets.yaml
+  - valkey
