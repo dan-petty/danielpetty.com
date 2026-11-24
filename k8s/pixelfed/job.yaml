@@ -68,7 +68,7 @@ spec:
               mountPath: /env-dir
       containers:
         - name: pixelfed-setup
-          image: ghcr.io/jippi/docker-pixelfed
+          image: ghcr.io/jippi/docker-pixelfed@sha256:da512d10931f13c9aa77eda133a84a08837ed042a844af09a3af6a4ce07ddeb0
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
