@@ -44,44 +44,37 @@ This document describes the architectural layout, communication flows, protocols
 
 ```
                   ┌──────────────────────────────────────────────┐
-                  │                 Public Internet              │
+                  │                 Workstation                  │
                   └───────┬───────────────────────────────┬──────┘
-                          │ HTTPS :443                    │ HTTPS :443
-                          │ danielpetty.com               │ pixelfed.danielpetty.com
+                          │ HTTP :8000                    │ HTTP :8080
+                          │ http://127.0.0.1:8000         │ http://127.0.0.1:8080
                           ▼                               ▼
-       ┌─────────────────────────────────────────────────────────────────┐
-       │                   Caddy Edge Ingress Gateway                    │
-       │  • Automatic TLS (Let's Encrypt / ZeroSSL)                      │
-       │  • Security Headers (HSTS, X-Frame-Options)                     │
-       │  • Host-Based Routing (one site block per domain)               │
-       └───────────────┬─────────────────────────────────┬───────────────┘
-                       │                                 │
-        ┌──────────────▼──────────────┐   ┌──────────────▼──────────────┐
-        │        event-stream         │   │         pixelfed-app        │
-        │    (FastAPI / Python 3.13)  │   │      (PHP 8.4 / Apache)     │
-        │                             │   │                             │
-        │  • WebFinger & NodeInfo     │   │  • ActivityPub Media Engine │
-        │  • ActivityPub Outbox       │   │  • Photo Sharing Web & API  │
-        │  • Live SSE & Timeline UI   │   └──────────────┬──────────────┘
-        └──────────────┬──────────────┘                  │
-                       │                                 │
-            ┌──────────▼──────────┐         ┌────────────┴────────────┐
-            │  SQLite Event Store │         │                         │
-            │   (/data/events.db) │         ▼                         ▼
-            └─────────────────────┘   ┌───────────┐             ┌───────────┐
-                                      │pixelfed-db│             │ pixelfed- │
-                                      │(Postgres) │             │   redis   │
-                                      └─────┬─────┘             └─────┬─────┘
-                                            │                         │
-                                            └────────────┬────────────┘
-                                                         │
-                                            ┌────────────┴────────────┐
-                                            │                         │
-                                            ▼                         ▼
-                                    ┌───────────────┐         ┌───────────────┐
-                                    │pixelfed-worker│         │   pixelfed-   │
-                                    │   (Horizon)   │         │   scheduler   │
-                                    └───────────────┘         └───────────────┘
+         ┌─────────────────────────────┐   ┌─────────────────────────────┐
+         │        event-stream         │   │         pixelfed-app        │
+         │    (FastAPI / Python 3.13)  │   │      (PHP 8.4 / Apache)     │
+         │                             │   │                             │
+         │  • WebFinger & NodeInfo     │   │  • ActivityPub Media Engine │
+         │  • ActivityPub Outbox       │   │  • Photo Sharing Web & API  │
+         │  • Live SSE & Timeline UI   │   └──────────────┬──────────────┘
+         └──────────────┬──────────────┘                  │
+                        │                                 │
+             ┌──────────▼──────────┐         ┌────────────┴────────────┐
+             │  SQLite Event Store │         │                         │
+             │   (/data/events.db) │         ▼                         ▼
+             └─────────────────────┘   ┌───────────┐             ┌───────────┐
+                                       │pixelfed-db│             │ pixelfed- │
+                                       │(Postgres) │             │   redis   │
+                                       └─────┬─────┘             └─────┬─────┘
+                                             │                         │
+                                             └────────────┬────────────┘
+                                                          │
+                                             ┌────────────┴────────────┐
+                                             │                         │
+                                             ▼                         ▼
+                                     ┌───────────────┐         ┌───────────────┐
+                                     │pixelfed-worker│         │   pixelfed-   │
+                                     │   (Horizon)   │         │   scheduler   │
+                                     └───────────────┘         └───────────────┘
 ```
 
 ---
@@ -105,13 +98,12 @@ and reaches internal ClusterIP services.
 
 ### Local Development Routing Table
 
-Caddy provides edge routing for local development:
+Docker Compose exposes services directly on the loopback interface:
 
-| Hostname | Path | Target Backend | Purpose |
-|---|---|---|---|
-| `danielpetty.com` | `/*` | `event-stream:8000` | WebFinger, NodeInfo, ActivityPub actor and outbox, feeds, API and timeline UI |
-| `pixelfed.danielpetty.com` | `/storage/*`, `/media/*`, `/custom-emojis/*` | `pixelfed-app:80` | Static media caching (30-day immutable) |
-| `pixelfed.danielpetty.com` | `/*` | `pixelfed-app:80` | Pixelfed web app and federation API |
+| Host / Port | Target Service | Purpose |
+|---|---|---|
+| `http://127.0.0.1:8000` | `event-stream:8000` | WebFinger, NodeInfo, feeds, API, and timeline UI |
+| `http://127.0.0.1:8080` | `pixelfed-app:80` | Pixelfed web app, media, and API |
 
 ---
 
@@ -185,12 +177,12 @@ CREATE INDEX idx_activities_source ON activities (source);
 ### PostgreSQL 17 on CloudNativePG (`pixelfed-db`)
 The hosted deployment runs PostgreSQL 17 on CloudNativePG for `pixelfed-db`.
 It stores relational data for Pixelfed, including users, posts, media records, follower relationships, and ActivityPub delivery logs.
-The local Compose development stack keeps its separate database record until #35.
+The local Compose development stack runs PostgreSQL 17 on `postgres:17-alpine`.
 
 ### Valkey on the Cluster (`pixelfed-valkey`)
 The hosted deployment runs Valkey on the cluster for `pixelfed-valkey`.
 It provides key-value caching, session state, and the queue backbone for Laravel Horizon workers.
-The local Compose development stack keeps its Redis 7 record until #35.
+The local Compose development stack runs Valkey on `valkey/valkey:8-alpine`.
 
 ### Pixelfed Web on the Cluster (`pixelfed-web`)
 The hosted deployment runs Pixelfed web pods on the cluster in namespace `danielpetty-com-pixelfed`.
@@ -217,13 +209,13 @@ It runs periodic background tasks and cron jobs as a singleton Deployment.
 ## 5. Security & Isolation Model
 
 1. **Non-Root Containers**: Services run as dedicated unprivileged users (`appuser` with UID 1001 in `event-stream`).
-2. **Network Isolation**: All internal container communications occur on the isolated Docker bridge network `fediverse-net`. Only Caddy binds to external host ports 80 and 443.
+2. **Network Isolation**: All internal container communications occur on the isolated Docker bridge network `fediverse-net`. In local development, services publish loopback ports on `127.0.0.1`.
 3. **Scoped Secrets**: The Pixelfed containers read only `pixelfed.env` (mounted at `/var/www/.env`, which holds the generated `APP_KEY`) and the database credentials. They do not get the stack `.env` file, so the Event Stream `GITHUB_TOKEN` stays out of Pixelfed.
 4. **Bounded Input Truncation**: Harvester content buffers are capped at 500 characters to prevent database bloat and memory exhaustion.
 5. **Automated Backups**: Backups retain 14 days of compressed PostgreSQL dumps and SQLite database snapshots.
-6. **Content-Security-Policy**: The `event-stream` app sets the policy on each of its own responses (`src/security.py`). Thus the policy holds behind Caddy, behind Traefik on k3s, or with no proxy. Caddy does not set the policy, so Pixelfed does not get it. The policy allows scripts and styles from the same origin only, plus the Google Fonts stylesheet and font origins. It allows no inline script or style.
+6. **Content-Security-Policy**: The `event-stream` app sets the policy on each of its own responses (`src/security.py`). Thus the policy holds behind Traefik on k3s, or with no proxy. Pixelfed does not get it. The policy allows scripts and styles from the same origin only, plus the Google Fonts stylesheet and font origins. It allows no inline script or style.
 7. **Output Escaping**: The timeline puts activity text into the page with `textContent` only, and it makes a link only for an `http:` or `https:` URL. The ActivityPub Note escapes the title, content and URL before it puts them into its HTML `content`. Jinja2 templates with autoescape render the timeline page and the note page, so a setting or a note cannot add markup to them.
-8. **Private Metrics Port**: The `event-stream` service serves its Prometheus metrics on port 9090, not on the app port 8000. Caddy sends each path of port 8000 to the app, so the app has no `/metrics` route. No proxy routes port 9090, and Compose maps it to no host port.
+8. **Private Metrics Port**: The `event-stream` service serves its Prometheus metrics on port 9090, not on the app port 8000. Traefik routes port 8000 to the app, so the app has no `/metrics` route. No proxy routes port 9090, and Compose maps it to no host port.
 
 ---
 
@@ -278,3 +270,15 @@ This section records architectural exceptions approved for the hosted deployment
   The Laravel scheduler runs as Deployment `pixelfed-scheduler` using `gosu www-data php artisan schedule:work` with `replicas: 1` and strategy `Recreate`.
   Running a CronJob each minute would start 1,440 pods per day and invoke the container root entrypoint repeatedly.
   The Deployment with `Recreate` strategy ensures exactly one scheduler instance runs without duplicate job execution during rollouts.
+
+---
+
+## Local Development
+
+Docker Compose provides the local development stack for testing on a workstation.
+Services publish ports directly to loopback (`127.0.0.1`):
+- `event-stream` listens on `http://127.0.0.1:8000`
+- `pixelfed-app` listens on `http://127.0.0.1:8080`
+
+The data stores run PostgreSQL 17 (`postgres:17-alpine`) and Valkey (`valkey/valkey:8-alpine`), matching the majors of the hosted cluster.
+The stack has no TLS or reverse proxy.

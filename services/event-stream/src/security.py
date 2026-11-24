@@ -20,8 +20,8 @@ CONTENT_SECURITY_POLICY = (
 class ContentSecurityPolicyMiddleware:
     """Add the Content-Security-Policy header to each HTTP response.
 
-    The app sets the policy itself, so the policy holds behind Caddy, behind
-    Traefik on k3s, or with no proxy. Other sites behind the same proxy, such
+    The app sets the policy itself, so the policy holds behind Traefik on k3s,
+    or with no proxy. Other sites behind the same proxy, such
     as Pixelfed, do not get it.
 
     This is the pure ASGI middleware form from the Starlette documentation. It
