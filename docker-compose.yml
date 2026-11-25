@@ -116,7 +116,7 @@ services:
   # Pixelfed Database (PostgreSQL 17)
   # ----------------------------------------------------------------------------
   pixelfed-db:
-    image: postgres:17-alpine@sha256:e80acae3f1109e8e4533618b594918936f2858c63afc7204c4773148a673add8
+    image: postgres:19-alpine@sha256:8e81a484097154610d0b72f2fd1b70e1f8c31fd6b743b6d0da8b2a8c1ab2ea1d
     container_name: pixelfed-db
     restart: unless-stopped
     environment:
