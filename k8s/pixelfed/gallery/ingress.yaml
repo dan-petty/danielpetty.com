@@ -27,9 +27,10 @@ spec:
 ---
 # The files of the page have fixed names. With no cache header, Cloudflare keeps a style sheet or a script
 # for 2 hours and tells the browser to keep it for 8 hours. After a change, a visitor then gets files of
-# two versions, and the new script does not start with the old library file. With no-cache, the browser
-# asks the origin at each load, and Cloudflare keeps no copy. Apache answers 304 for a file that did not
-# change.
+# two versions, and the new script does not start with the old library file. With "private, no-cache",
+# the browser asks the origin at each load, and Cloudflare keeps no copy. Apache answers 304 for a file
+# that did not change. The word private is necessary: Cloudflare replaces "no-cache" alone with its
+# browser time of 8 hours on a style sheet or a script.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -64,4 +65,4 @@ metadata:
 spec:
   headers:
     customResponseHeaders:
-      Cache-Control: "no-cache"
+      Cache-Control: "private, no-cache"
