@@ -87,17 +87,24 @@ spec:
             - bash
             - -c
             - |
+              set -e
+              # This command replaces the startup of the image, so it fills the volume as that startup
+              # does (/docker/entrypoint.d/10-storage.sh). A new volume is empty, and artisan needs the
+              # folders of storage.skel.
+              chown www-data:www-data /var/www/storage
+              gosu www-data cp --force --recursive /var/www/storage.skel/. /var/www/storage/
               mkdir -p /var/www/storage/docker/once
               touch /var/www/storage/docker/once/key:generate
               if [ ! -f /var/www/storage/docker/once/storage:link ]; then
                 gosu www-data php artisan storage:link
                 touch /var/www/storage/docker/once/storage:link
               fi
+              # The migration comes first: import:cities writes into a table that it makes.
+              gosu www-data php artisan migrate --force
               if [ ! -f /var/www/storage/docker/once/import:cities ]; then
                 gosu www-data php artisan import:cities
                 touch /var/www/storage/docker/once/import:cities
               fi
-              gosu www-data php artisan migrate --force
           env:
             - name: DOCKER_APP_RUN_ONE_TIME_SETUP_TASKS
               value: "0"
