@@ -196,7 +196,9 @@ Operators must keep an offline copy of `APP_KEY` from `danielpetty-com-pixelfed.
 
 ### Pixelfed Horizon Worker on the Cluster (`pixelfed-horizon`)
 The hosted deployment runs the Laravel Horizon queue worker via `gosu www-data php artisan horizon` with `replicas: 1`.
-It processes background jobs such as image resize and media optimization pipelines.
+It processes background jobs such as the thumbnail of each upload.
+It keeps each photo and video as the owner uploads it (`PF_OPTIMIZE_IMAGES=false`).
+Its memory limit is 4Gi, because the thumbnail of one photo needs about 6 MiB for each megapixel.
 The worker mounts the shared `pixelfed-storage` volume at `/var/www/storage`.
 Liveness probes check process health using `gosu www-data php artisan horizon:status`.
 

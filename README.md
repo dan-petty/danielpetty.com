@@ -191,7 +191,43 @@ Create the initial administrator account on the cluster:
 kubectl -n danielpetty-com-pixelfed exec -it deploy/pixelfed-web -- gosu www-data php artisan user:create
 ```
 
-### 2. Operational Considerations
+### 2. Portfolio Settings
+Pixelfed is set up as a photography portfolio. `k8s/pixelfed/settings/.env` holds each setting.
+The page Admin > Settings has no effect (`ENABLE_CONFIG_CACHE=false`). To change a setting, change the file.
+
+- **Photos**: Pixelfed keeps each file as you upload it (`PF_OPTIMIZE_IMAGES=false`). It does not scale the photo,
+  encode it again or remove its metadata. Export the size that a visitor must get.
+- **Location**: The file keeps its GPS position. Remove the position on export when a place must stay private,
+  for example a nest site.
+- **Formats**: JPEG, PNG, GIF, WebP, AVIF and MP4 video.
+- **Videos**: Pixelfed does not encode a video. Export MP4 with H.264, which each browser can play.
+- **Limits**: One file can have 1 GiB. One post can have 20 files. The account has no storage limit.
+  The volume `pixelfed-storage` has 20Gi.
+- **Upload path**: Cloudflare refuses a request above 100 MB, and each browser upload goes through Cloudflare.
+  A larger file has no upload path at this time (#87).
+- **Worker memory**: Horizon makes a 640 x 640 thumbnail of each photo. The job needs about 6 MiB for each
+  megapixel: 419 MiB for 45 megapixels, 907 MiB for 120 megapixels and 1232 MiB for 192 megapixels.
+  The memory limit of Horizon is 4Gi.
+
+A visitor with no account can open these pages:
+
+| Page | Path | Content |
+| --- | --- | --- |
+| Portfolio | `/i/portfolio/<user>` | Photos only. The Masonry layout keeps each aspect ratio and opens a lightbox with zoom and pan on the full file. |
+| Profile | `/<user>` | Photos and videos, with square thumbnails. |
+| Hashtag | `/discover/tags/<tag>` | Each public post with the hashtag. Use hashtags as categories, for example `#wildlife`, `#panorama` and `#timelapse`. |
+| Collection | `/c/<id>` | A set of photos and videos that the owner makes. |
+
+After the account exists, the owner turns the Portfolio page on. This is a one-time step in the browser:
+
+1. Log in and open `/i/portfolio/settings`.
+2. On the tab Configure, set Portfolio Enabled to on.
+3. On the tab Customize, set Layout to Masonry and Color Scheme to dark.
+
+Each tile of the Portfolio page loads the full file, and Pixelfed has no middle sizes and no tiled zoom (#88).
+A page of large files is slow. A panorama with a height of 2160 pixels fills the height of a 4K screen at full zoom.
+
+### 3. Operational Considerations
 - **Offline APP_KEY**: Keep an offline copy of `APP_KEY` from Secret `danielpetty-com-pixelfed.pixelfed-app-key` in `danielpetty-com-secrets`. A future restore requires this key (#34).
 - **Database Migrations**: Schema migrations only move forward. A downgrade after a migration requires a point-in-time restore (#34).
 - **Architecture Exceptions**:
