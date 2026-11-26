@@ -109,8 +109,6 @@ spec:
               value: "false"
             - name: OPEN_REGISTRATION
               value: "false"
-            - name: POST_MAX_SIZE
-              value: 50M
             - name: APP_KEY
               valueFrom:
                 secretKeyRef:
@@ -296,8 +294,6 @@ spec:
               value: "false"
             - name: OPEN_REGISTRATION
               value: "false"
-            - name: POST_MAX_SIZE
-              value: 50M
             - name: APP_KEY
               valueFrom:
                 secretKeyRef:
@@ -319,11 +315,13 @@ spec:
                   name: pixelfed-valkey
                   key: password
           resources:
+            # The thumbnail job of one photo needs about 6 MiB for each megapixel (README.md,
+            # "Portfolio Settings"). At this rate, the limit gives room for about 500 megapixels.
             requests:
               cpu: 100m
               memory: 640Mi
             limits:
-              memory: 1536Mi
+              memory: 4Gi
           livenessProbe:
             exec:
               command:
@@ -468,8 +466,6 @@ spec:
               value: "false"
             - name: OPEN_REGISTRATION
               value: "false"
-            - name: POST_MAX_SIZE
-              value: 50M
             - name: APP_KEY
               valueFrom:
                 secretKeyRef:
