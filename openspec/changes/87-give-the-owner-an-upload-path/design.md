@@ -1,0 +1,24 @@
+# Design
+
+## Decisions
+
+- **Leave the item open with no upload path, and record the owner's decision in `README.md`.**: Comment 2 of the owner says Owner decision, 2026-11-26: "leave >100 MB uploads issue unresolved". This item stays open, and no agent builds it., and the Chosen decision of the proposed design says the same; AGENTS.md:10:`If a leaf item cannot be built as written, write no compensating code: comment the evidence on the issue and stop.`
+- **Rewrite the bullet `Upload path` of `README.md` in place and keep its reference to #87.**: README.md:221:`- **Upload path**: Cloudflare refuses a request above 100 MB, and each browser upload goes through Cloudflare.` and README.md:222:`A larger file has no upload path at this time (#87).` are the only statement of the limit, as `search_code 100 MB` answered with one hit, and the note gives no reason for it.
+- **State both limits in the bullet: the Cloudflare limit of 100 MB and the server limit of 1 GiB.**: README.md:219:`- **Limits**: One file can have 1 GiB. One post can have 20 files. The account has no storage limit.` and k8s/pixelfed/settings/.env:30:`MAX_PHOTO_SIZE=1048576` give the server limit, and README.md:221 gives the edge limit, so a reader learns that the edge refuses what the server accepts.
+- **Add no listener, no second host name, no Cloudflare plan and no runtime code.**: k8s/pixelfed/service.yaml:9:`type: ClusterIP` gives the Service no LAN entry, k8s/pixelfed/ingress.yaml:14:`- host: pixelfed-danielpetty-com.example.com` is the only host of the two Ingresses, the issue states the web routes are bound to one host, and the owner adopted none of the three options of the issue.
+- **Keep the Pixelfed entry as it is: one ClusterIP Service behind the Cloudflare tunnel, with the two Ingresses on one host.**: The change adds no listener, no Ingress host and no credential, so nothing new crosses a trust boundary; a person confirms that the diff touches no file under `k8s/`, and the review of the diff fails the change when a listener or a second host name appears.
+- **Carry no spec delta.**: The change alters no behavior that a consumer observes and changes only the document `README.md`; openspec/config.yaml:32:`A change that alters no behavior a consumer observes (tests, CI workflows, documentation, a refactor that` sends such a change to `skip_specs` true.
+
+## Rejected alternatives
+
+- **A: the API through `kubectl port-forward`, the recommendation of the issue.**: Comment 2 of the owner leaves the item open and says no agent builds it, and README.md:222:`A larger file has no upload path at this time (#87).` stays true until the owner adopts a path; the plan records the decision in place of the procedure.
+- **B: a LAN entry of Traefik for the Pixelfed host, with a certificate and a LAN DNS record.**: k8s/pixelfed/service.yaml:9:`type: ClusterIP` is the only Service of `k8s/pixelfed`, so option B adds a listener that the owner did not adopt.
+- **C: a Cloudflare plan with a higher limit.**: The issue gives 200 MB for Business and 500 MB for Enterprise, both below the 1 GiB of k8s/pixelfed/settings/.env:30:`MAX_PHOTO_SIZE=1048576`, and a paid plan is a purchase that the owner did not adopt.
+- **Change the Service to `type: LoadBalancer` or add a second Ingress host for a LAN entry.**: k8s/pixelfed/service.yaml:9:`type: ClusterIP` and k8s/pixelfed/ingress.yaml:14:`- host: pixelfed-danielpetty-com.example.com` are the only entry today, and a LAN listener crosses a trust boundary that the owner did not confirm on 2026-11-26.
+- **Leave the bullet `Upload path` as it is, with no decision recorded.**: README.md:222:`A larger file has no upload path at this time (#87).` gives no reason, and the owner's decision of 2026-11-26 is the reason that a reader of the portfolio settings needs.
+- **Send the file in the browser through a second host name.**: k8s/pixelfed/ingress.yaml:14:`- host: pixelfed-danielpetty-com.example.com` is the one host of both Ingresses, and the issue states the web routes are bound to one host with `Route::domain(config('pixelfed.domain.app'))`.
+- **Add a chunked upload client to the repository.**: k8s/pixelfed/settings/.env:31:`POST_MAX_SIZE=1100M` is the limit of one PHP request, and the issue states Pixelfed 0.15.2 has no chunked upload: the web client and the API send one file in one request.
+
+## Security
+
+Nothing new crosses a trust boundary. The change edits one document and adds no listener, no Ingress host, no Service type change, no Cloudflare plan and no credential, so k8s/pixelfed/service.yaml keeps `type: ClusterIP` and the Cloudflare tunnel stays the only entry to Pixelfed. A person must confirm that the diff touches no file under `k8s/` and that no manifest gains a second host name or a wider body limit. `uv run devops ci --check --only k8s` fails when a manifest of `k8s/` stops validating, and the review of the diff fails the change when a listener or a second host name appears.
