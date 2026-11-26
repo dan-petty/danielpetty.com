@@ -29,13 +29,13 @@ Personal containerized Fediverse server for [danielpetty.com](https://danielpett
 graph TD
     Client["Client / Browser"] -->|"http://127.0.0.1:8000"| EventStream["Event Stream Service (FastAPI)"]
     Client -->|"http://127.0.0.1:8080"| PixelfedApp["Pixelfed App (PHP / Apache)"]
-    
+
     subgraph "danielpetty.com Container Stack"
         subgraph "Personal Event Stream"
             EventStream --> Harvester["Activity Harvester (GitHub / RSS / Notes)"]
             EventStream --> EventDB[(Event Store / SQLite)]
         end
-        
+
         subgraph "Pixelfed Stack"
             PixelfedApp --> PixelfedWorker["Pixelfed Worker (Horizon)"]
             PixelfedApp --> PixelfedCron["Pixelfed Scheduler"]
