@@ -92,6 +92,7 @@ The authoritative hosted deployment runs on the k3s cluster behind Cloudflare Ze
 | `danielpetty-com.<domain>` | `/api/stream/events` | `event-stream:8000` | `security-headers`, `stream-in-flight` |
 | `pixelfed-danielpetty-com.<domain>` | `/storage`, `/media`, `/custom-emojis` | `pixelfed-web:80` | `security-headers`, `media-cache` |
 | `pixelfed-danielpetty-com.<domain>` | `/storage/tiles` | `pixelfed-web:80` | `security-headers` |
+| `pixelfed-danielpetty-com.<domain>` | `/gallery` | `pixelfed-web:80` | `security-headers`, `gallery-no-cache` |
 | `pixelfed-danielpetty-com.<domain>` | `/` | `pixelfed-web:80` | `security-headers` |
 
 Public traffic arrives through the Cloudflare edge tunnel (`*.<domain>`), enters Traefik via the `web` entrypoint,
@@ -218,6 +219,7 @@ The page reads `accounts.json` and then the public posts of each account from th
 (`/api/pixelfed/v1/accounts/<id>/statuses`). It shows the tiles with OpenSeadragon.
 It does not use `/api/v1/accounts/lookup`, which Pixelfed limits to 50 calls each day for one address.
 The route `/storage/tiles` has no `media-cache`, so the 404 of a photo with no tiles yet does not stay in a cache.
+The route `/gallery` sets `Cache-Control: no-cache`. The files of the page have fixed names, so each load asks the origin, and a change of the page shows at once.
 
 ---
 
