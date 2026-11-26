@@ -1,164 +1,252 @@
-/* The gallery page: a dark page, rows of previews with their aspect ratio, and a viewer that fills the window. */
+/* The gallery page: a plain page in the colors of the desert southwest. It has rows of previews, each with its
+   full aspect ratio, that grow with the width of the window. The viewer fills the window. */
 
 :root {
-  --ground: #0b0b0c;
-  --panel: #17181a;
-  --line: #2a2c30;
-  --text: #e9e7e3;
-  --dim: #a09d97;
-  --accent: #f0b35a;
-  --row: 260px;
-  --gap: 6px;
+  /* The day: bone, sand, desert varnish, red rock and turquoise. */
+  --bone: #f4ede2;
+  --sand: #e6dac8;
+  --dune: #d8c9b3;
+  --varnish: #2b201a;
+  --driftwood: #6e5d50;
+  --red-rock: #a4472c;
+  --turquoise: #1c7673;
+
+  /* The night: the same land after sunset. */
+  --night: #16110e;
+  --ember: #231b17;
+  --dusk: #3a2d26;
+  --moon: #f0e6d8;
+  --dust: #b3a394;
+  --sunset: #e08a5b;
+  --sky: #5cc0b5;
+
+  /* The ground of a photo in the viewer. */
+  --black: #000;
+
+  /* The page uses these names. The values follow the color setting of the visitor. */
+  --ground: var(--bone);
+  --panel: var(--sand);
+  --line: var(--dune);
+  --text: var(--varnish);
+  --dim: var(--driftwood);
+  --accent: var(--red-rock);
+  --focus: var(--turquoise);
+
+  --gutter: clamp(16px, 4vw, 96px);
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: var(--night);
+    --panel: var(--ember);
+    --line: var(--dusk);
+    --text: var(--moon);
+    --dim: var(--dust);
+    --accent: var(--sunset);
+    --focus: var(--sky);
+  }
 }
 
 * {
   box-sizing: border-box;
 }
 
+/* The bar of the page scroll always has its space. Thus the width of the grid does not change when the rows
+   make the page longer, and the rows stay as they are. */
 html {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
   background: var(--ground);
   color: var(--text);
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
+/* With the viewer open, the page below does not scroll. The space of the scroll bar stays, and it is black as
+   the viewer is. */
+html.viewing {
+  overflow: hidden;
+  background: var(--black);
+}
+
 body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
+}
+
+main {
+  flex: 1 0 auto;
 }
 
 a {
   color: inherit;
 }
 
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--ground);
+}
+
 .top {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px 24px;
-  padding: 28px max(16px, env(safe-area-inset-left)) 16px;
+  justify-content: space-between;
+  gap: 12px 32px;
+  padding: clamp(28px, 5vh, 64px) max(var(--gutter), env(safe-area-inset-right)) clamp(20px, 3vh, 40px)
+    max(var(--gutter), env(safe-area-inset-left));
 }
 
 .top h1 {
   margin: 0;
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: clamp(0.875rem, 0.3vw + 0.75rem, 1.0625rem);
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
 }
 
 .tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px 22px;
 }
 
+/* A category is plain text. A line in the accent color marks the category that shows. */
 .tag {
-  padding: 3px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
   background: none;
   color: var(--dim);
   font: inherit;
   font-size: 0.875rem;
+  letter-spacing: 0.04em;
   cursor: pointer;
 }
 
 .tag:hover,
 .tag:focus-visible {
   color: var(--text);
-  border-color: var(--dim);
 }
 
 .tag[aria-pressed="true"] {
-  color: var(--ground);
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--text);
+  border-bottom-color: var(--accent);
 }
 
 .status {
   margin: 0;
-  padding: 0 16px 16px;
+  padding: 0 var(--gutter) 16px;
   color: var(--dim);
 }
 
-/* Each tile has the height of the row and the width of its preview. It grows to fill the row. */
+/* gallery.js gives each tile its place and its size, in rows that fill the width. A tile has the aspect
+   ratio of its preview, so each preview shows in full. */
 .grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap);
-  padding: 0 var(--gap);
-}
-
-/* An empty last element takes the free space, so the tiles of the last row do not grow wide. */
-.grid::after {
-  content: "";
-  flex-grow: 1000;
+  position: relative;
+  margin: 0 max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left));
 }
 
 .tile {
-  position: relative;
-  flex: 1 1 auto;
-  height: var(--row);
-  min-width: 120px;
-  max-width: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
   overflow: hidden;
   background: var(--panel);
 }
 
 .tile img {
   display: block;
+  width: 100%;
   height: 100%;
-  min-width: 100%;
-  max-width: 100%;
   object-fit: cover;
   transition: opacity 0.2s;
 }
 
 .tile:hover img,
 .tile:focus-visible img {
-  opacity: 0.85;
+  opacity: 0.88;
 }
 
+/* The outline of the tile with the focus shows above the tiles beside it. */
 .tile:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  z-index: 2;
+  outline-offset: 1px;
 }
 
-/* The mark of a video: a triangle in a circle. */
+/* The mark of a video: a triangle in a circle. It keeps its colors when the system forces the colors of the
+   page, because the triangle is made of borders. */
+.tile.video::before,
+.tile.video::after {
+  forced-color-adjust: none;
+}
+
 .tile.video::before {
   content: "";
   position: absolute;
+  z-index: 1;
   left: 12px;
   bottom: 12px;
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: rgb(0 0 0 / 65%);
+  background: color-mix(in srgb, var(--night) 70%, transparent);
 }
 
 .tile.video::after {
   content: "";
   position: absolute;
+  z-index: 1;
   left: 25px;
   bottom: 21px;
   border-style: solid;
   border-width: 8px 0 8px 13px;
-  border-color: transparent transparent transparent var(--text);
+  border-color: transparent transparent transparent var(--moon);
 }
 
 .foot {
-  padding: 32px 16px 40px;
+  padding: clamp(40px, 8vh, 96px) var(--gutter) max(40px, env(safe-area-inset-bottom));
   color: var(--dim);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
   text-align: center;
 }
 
-/* The viewer covers the window. In fullscreen it is the only element on the screen. */
+.foot a {
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+}
+
+.foot a:hover,
+.foot a:focus-visible {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+/* The viewer covers the window. In fullscreen it is the only element on the screen. It has the colors of the
+   night in each form of the page, and a black ground for the photo. */
 .viewer {
+  --focus: var(--sky);
+
   position: fixed;
   inset: 0;
   z-index: 10;
   display: flex;
   flex-direction: column;
-  background: #000;
+  background: var(--black);
+  color: var(--moon);
+  color-scheme: dark;
 }
 
 .viewer[hidden] {
@@ -178,7 +266,7 @@ a {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #000;
+  background: var(--black);
 }
 
 .bar {
@@ -187,16 +275,17 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 6px 16px;
-  padding: 8px max(12px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-bottom));
-  background: var(--panel);
-  border-top: 1px solid var(--line);
+  padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+  background: var(--night);
+  border-top: 1px solid var(--dusk);
 }
 
 .caption {
   flex: 1 1 240px;
   margin: 0;
   overflow: hidden;
-  color: var(--dim);
+  color: var(--dust);
   font-size: 0.9375rem;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -211,12 +300,13 @@ a {
 .tool {
   min-width: 40px;
   padding: 5px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  border: 1px solid var(--dusk);
+  border-radius: 3px;
   background: none;
-  color: var(--text);
+  color: var(--moon);
   font: inherit;
   font-size: 0.875rem;
+  letter-spacing: 0.02em;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
@@ -224,7 +314,7 @@ a {
 
 .tool:hover,
 .tool:focus-visible {
-  border-color: var(--dim);
+  border-color: var(--sunset);
 }
 
 .tool[hidden] {
@@ -237,8 +327,8 @@ a {
   width: 48px;
   height: 72px;
   border: 0;
-  background: rgb(0 0 0 / 35%);
-  color: var(--text);
+  background: color-mix(in srgb, var(--night) 45%, transparent);
+  color: var(--moon);
   font-size: 2rem;
   line-height: 1;
   cursor: pointer;
@@ -246,26 +336,39 @@ a {
 
 .step:hover,
 .step:focus-visible {
-  background: rgb(0 0 0 / 70%);
+  background: color-mix(in srgb, var(--night) 80%, transparent);
 }
 
 .step.previous {
   left: 0;
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 3px 3px 0;
 }
 
 .step.next {
   right: 0;
-  border-radius: 8px 0 0 8px;
+  border-radius: 3px 0 0 3px;
 }
 
 .step[hidden] {
   display: none;
 }
 
+/* A finger needs a larger target than a pointer. */
 @media (max-width: 640px) {
-  :root {
-    --row: 180px;
+  .tag {
+    padding: 8px 0;
+  }
+}
+
+/* When the system forces the colors, a line that is transparent shows. Then only the category that shows has
+   a line that the visitor can see. */
+@media (forced-colors: active) {
+  .tag {
+    border-bottom-color: Canvas;
+  }
+
+  .tag[aria-pressed="true"] {
+    border-bottom-color: Highlight;
   }
 }
 

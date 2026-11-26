@@ -1,7 +1,20 @@
-// The gallery page. It reads the public posts of the accounts of this Pixelfed and shows each photo in
-// a viewer with deep zoom (OpenSeadragon) and each video in the player of the browser.
+// The gallery page. It reads the public posts of the accounts of this Pixelfed. It puts the previews in rows
+// that fill the width of the window, and it shows each photo in a viewer with deep zoom (OpenSeadragon) and
+// each video in the player of the browser.
 
-import { accountIds, galleryItems, inFullscreen, leaveFullscreen, nextMaxId, sitePath, tagCounts } from "./lib.js";
+import {
+  FIRST_RATIO,
+  accountIds,
+  galleryItems,
+  inFullscreen,
+  justifiedRows,
+  leaveFullscreen,
+  nextMaxId,
+  rowSize,
+  scrollShift,
+  sitePath,
+  tagCounts,
+} from "./lib.js";
 
 // The tiler writes this list of the accounts that have files (../tiler/tile.php).
 const ACCOUNTS = "/storage/tiles/accounts.json";
@@ -11,7 +24,6 @@ const MAX_PAGES = 40;
 // A photo with this aspect ratio or more opens at the full height of the window. The visitor pans along it.
 const PANORAMA_RATIO = 2.5;
 const ZOOM_STEP = 1.6;
-
 // With a user name in data-account, the page shows only the posts of that account.
 const onlyAccount = document.body.dataset.account ?? "";
 const byId = (id) => document.getElementById(id);
@@ -21,6 +33,8 @@ const viewer = byId("viewer");
 const stage = byId("stage");
 
 const statuses = [];
+// The aspect ratio of each preview that loaded. A tile that the page makes again has its ratio at once.
+const ratios = new Map();
 let items = [];
 let shown = [];
 let filter = null;
@@ -28,6 +42,9 @@ let tagNames = "";
 let current = -1;
 let zoomer = null;
 let opener = null;
+let layoutWaits = false;
+// The boxes of the tiles in the grid, from the last layout.
+let placed = [];
 
 async function getJson(path, options = {}) {
   // No cookie goes with the request, so the owner gets the same list as a visitor.
@@ -46,6 +63,14 @@ function makeTile(item) {
   image.loading = "lazy";
   image.decoding = "async";
   image.alt = item.alt;
+  // The rows give each tile the aspect ratio of its preview. The page knows the ratio when the preview loads.
+  image.addEventListener("load", () => {
+    const ratio = image.naturalWidth / image.naturalHeight;
+    if (ratio !== ratios.get(item.id)) {
+      ratios.set(item.id, ratio);
+      requestLayout();
+    }
+  });
   // Before the tiler has run for a new photo, its preview does not exist. Then the thumbnail of Pixelfed shows.
   image.addEventListener("error", () => {
     if (image.dataset.fallback !== "used") {
@@ -60,6 +85,38 @@ function makeTile(item) {
 
 const matches = (item) => filter === null || item.tags.includes(filter);
 
+/** Give each tile its place and its size in rows that fill the width of the grid. */
+function layout() {
+  layoutWaits = false;
+  if (grid.clientWidth === 0) {
+    return;
+  }
+  const tileRatios = shown.map((item) => ratios.get(item.id) ?? FIRST_RATIO);
+  // The width of the page without its scroll bar. It does not change when a visitor zooms with two fingers.
+  const { boxes, height } = justifiedRows(tileRatios, grid.clientWidth, rowSize(document.documentElement.clientWidth));
+  const shift = scrollShift(placed, boxes, grid.getBoundingClientRect().top);
+  [...grid.children].forEach((tile, index) => {
+    const box = boxes[index];
+    tile.style.transform = `translate(${box.x}px, ${box.y}px)`;
+    tile.style.width = `${box.width}px`;
+    tile.style.height = `${box.height}px`;
+  });
+  grid.style.height = `${height}px`;
+  placed = boxes;
+  // The first tile in view stays at its place when the rows above it change.
+  if (shift !== 0) {
+    window.scrollBy(0, shift);
+  }
+}
+
+/** Make the rows again before the next frame. Many causes in one frame give one layout. */
+function requestLayout() {
+  if (!layoutWaits) {
+    layoutWaits = true;
+    requestAnimationFrame(layout);
+  }
+}
+
 function updateSteps() {
   byId("previous").hidden = current <= 0;
   byId("next").hidden = current === -1 || current >= shown.length - 1;
@@ -69,6 +126,9 @@ function updateSteps() {
 function renderGrid() {
   shown = items.filter(matches);
   grid.replaceChildren(...shown.map(makeTile));
+  // The grid has other tiles now, so the boxes of the last layout are not their boxes.
+  placed = [];
+  layout();
 }
 
 /** Add the items of a new page of posts. The tiles that are there stay, with their focus. */
@@ -76,6 +136,7 @@ function addItems(added) {
   const visible = added.filter(matches);
   shown.push(...visible);
   grid.append(...visible.map(makeTile));
+  layout();
   updateSteps();
 }
 
@@ -179,7 +240,8 @@ function open(index, { keepHash = false } = {}) {
   if (viewer.hidden) {
     opener = document.activeElement;
     viewer.hidden = false;
-    document.documentElement.style.overflow = "hidden";
+    // The style sheet stops the scroll of the page below the viewer.
+    document.documentElement.classList.add("viewing");
     byId("close").focus();
   }
   closeStage();
@@ -211,7 +273,7 @@ function close() {
   closeStage();
   viewer.hidden = true;
   current = -1;
-  document.documentElement.style.overflow = "";
+  document.documentElement.classList.remove("viewing");
   history.replaceState(null, "", location.pathname + location.search);
   if (opener instanceof HTMLElement && opener.isConnected) {
     opener.focus();
@@ -267,6 +329,8 @@ document.addEventListener("fullscreenchange", () => {
   byId("fullscreen").textContent = inFullscreen(document) ? "Exit fullscreen" : "Fullscreen";
 });
 window.addEventListener("hashchange", openFromHash);
+// The width of the grid changes with the window, and when the bar of the page scroll comes or goes.
+new ResizeObserver(requestLayout).observe(grid);
 
 // The keys work in the full viewer. The capture phase gets a key before OpenSeadragon, which pans with the arrows.
 document.addEventListener(

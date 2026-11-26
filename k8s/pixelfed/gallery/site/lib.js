@@ -111,6 +111,91 @@ export function nextMaxId(statuses) {
   return lowest;
 }
 
+// The rows of the grid grow with the width of the window. A preview file is 480 px high, so most rows of the
+// widest window show a preview at the size of its file or smaller. A row before a panorama can be higher.
+const ROW = { least: 180, most: 380, base: 130, share: 0.08 };
+const GAP = { least: 4, most: 12, share: 0.005 };
+
+const within = (least, value, most) => Math.min(most, Math.max(least, Math.round(value)));
+
+/**
+ * The height that a row of the grid aims at and the space between two tiles, in pixels, for the width of
+ * the window. A width that is not a number gives the row of a phone.
+ */
+export function rowSize(width) {
+  const wide = Number.isFinite(width) && width > 0 ? width : 0;
+  return {
+    height: within(ROW.least, ROW.base + ROW.share * wide, ROW.most),
+    gap: within(GAP.least, GAP.share * wide, GAP.most),
+  };
+}
+
+// A tile has this aspect ratio before its preview loads: the ratio of a 3:2 photo.
+export const FIRST_RATIO = 1.5;
+
+const hundredths = (value) => Math.round(value * 100) / 100;
+
+/**
+ * The place and the size of each tile of the grid, in pixels. The tiles of a row have one height, keep their
+ * aspect ratio and fill the width. A row ends at the height that is nearest to the aim: with one more tile the
+ * row is lower than the aim, without it the row is higher, and the function compares the two heights as
+ * factors of the aim. Thus a row does not become very high before a panorama, and a panorama does not make a
+ * row very low. A panorama alone in a row shows in full. The last row fills the width when one more photo of
+ * 3:2 would end the row before itself. If not, it has the height of the aim and starts at the left.
+ */
+export function justifiedRows(ratios, width, { height, gap }) {
+  const boxes = [];
+  let top = 0;
+  const heightOf = (row) => (width - gap * (row.length - 1)) / row.reduce((sum, ratio) => sum + ratio, 0);
+  const place = (row, rowHeight) => {
+    let left = 0;
+    for (const ratio of row) {
+      boxes.push({ x: hundredths(left), y: hundredths(top), width: hundredths(ratio * rowHeight), height: hundredths(rowHeight) });
+      left += ratio * rowHeight + gap;
+    }
+    top += rowHeight + gap;
+  };
+  let row = [];
+  for (const value of ratios) {
+    const ratio = Number.isFinite(value) && value > 0 ? value : FIRST_RATIO;
+    const longer = [...row, ratio];
+    const lower = heightOf(longer);
+    if (lower >= height) {
+      row = longer;
+    } else if (row.length === 0 || heightOf(row) * lower >= height * height) {
+      place(longer, lower);
+      row = [];
+    } else {
+      place(row, heightOf(row));
+      // The tile starts the next row. A panorama that is lower than the aim has that row for itself.
+      row = heightOf([ratio]) >= height ? [ratio] : [];
+      if (row.length === 0) {
+        place([ratio], heightOf([ratio]));
+      }
+    }
+  }
+  if (row.length > 0) {
+    const full = heightOf(row);
+    const lower = heightOf([...row, FIRST_RATIO]);
+    place(row, lower < height && full * lower < height * height ? full : height);
+  }
+  return { boxes, height: boxes.length === 0 ? 0 : hundredths(top - gap) };
+}
+
+/**
+ * The distance in pixels that the page must scroll after the rows changed, so the first tile in view stays at
+ * its place. `before` and `after` are the boxes of the same tiles. `top` is the top of the grid in the
+ * window: it is below 0 when the visitor scrolled into the grid. A browser does this itself for content in
+ * the flow of the page, but not for tiles that a script places.
+ */
+export function scrollShift(before, after, top) {
+  if (!(top < 0)) {
+    return 0;
+  }
+  const first = before.findIndex((box) => top + box.y + box.height > 0);
+  return first === -1 || after[first] === undefined ? 0 : after[first].y - before[first].y;
+}
+
 /** True when an element is in fullscreen. A browser with no fullscreen API (an iPhone) gives false. */
 export function inFullscreen(doc) {
   return Boolean(doc.fullscreenElement);

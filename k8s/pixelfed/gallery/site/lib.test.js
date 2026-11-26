@@ -2,7 +2,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { accountIds, galleryItems, inFullscreen, leaveFullscreen, mediaPaths, nextMaxId, sitePath, tagCounts } from "./lib.js";
+import {
+  accountIds,
+  galleryItems,
+  inFullscreen,
+  justifiedRows,
+  leaveFullscreen,
+  mediaPaths,
+  nextMaxId,
+  rowSize,
+  scrollShift,
+  sitePath,
+  tagCounts,
+} from "./lib.js";
 
 const SITE = "https://photos.example.org";
 const MEDIA = `${SITE}/storage/m/_v2/42/ab-cd/EfGh/name0123.jpg`;
@@ -171,4 +183,157 @@ test("nextMaxId compares ids that a Number cannot tell apart", () => {
   assert.equal(Number("1031573826559471623"), Number("1031573826559471622"));
   assert.equal(nextMaxId([{ id: "1031573826559471623" }, { id: "1031573826559471622" }]), "1031573826559471622");
   assert.equal(nextMaxId([{ id: "1031573826559471622" }, { id: "1031573826559471623" }]), "1031573826559471622");
+});
+
+test("rowSize gives a row that grows with the width of the window", () => {
+  assert.deepEqual(rowSize(1280), { height: 232, gap: 6 });
+  assert.deepEqual(rowSize(1920), { height: 284, gap: 10 });
+  assert.deepEqual(rowSize(2560), { height: 335, gap: 12 });
+});
+
+test("rowSize has limits for a phone and for a very wide window", () => {
+  assert.deepEqual(rowSize(390), { height: 180, gap: 4 });
+  assert.deepEqual(rowSize(3440), { height: 380, gap: 12 });
+  assert.deepEqual(rowSize(7680), { height: 380, gap: 12 });
+});
+
+test("rowSize gives the row of a phone for a width that is not a width", () => {
+  assert.deepEqual(rowSize(0), { height: 180, gap: 4 });
+  assert.deepEqual(rowSize(Number.NaN), { height: 180, gap: 4 });
+  assert.deepEqual(rowSize(undefined), { height: 180, gap: 4 });
+});
+
+const PHOTO = 1.5;
+const PORTRAIT = 2 / 3;
+const PANORAMA = 7.4;
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.02, `${actual} is not near ${expected}`);
+
+/** The boxes of each row, from the top of the grid down. */
+function rowsOf(boxes) {
+  const rows = new Map();
+  for (const box of boxes) {
+    rows.set(box.y, [...(rows.get(box.y) ?? []), box]);
+  }
+  return [...rows.values()];
+}
+
+test("justifiedRows fills the width with tiles of one height that keep their aspect ratio", () => {
+  const ratios = [PHOTO, PORTRAIT, PHOTO, PHOTO, PORTRAIT, PHOTO, PHOTO, PHOTO, PHOTO];
+  const { boxes } = justifiedRows(ratios, 1000, { height: 200, gap: 10 });
+  assert.equal(boxes.length, ratios.length);
+  const rows = rowsOf(boxes);
+  assert.ok(rows.length >= 2);
+  for (const row of rows.slice(0, -1)) {
+    near(row.at(-1).x + row.at(-1).width, 1000);
+    assert.equal(new Set(row.map((box) => box.height)).size, 1);
+    row.slice(1).forEach((box, i) => near(box.x, row[i].x + row[i].width + 10));
+  }
+  boxes.forEach((box, i) => near(box.width / box.height, ratios[i]));
+});
+
+test("justifiedRows keeps the order of the tiles", () => {
+  // Each tile has its own aspect ratio, so a tile at the place of another tile fails the test.
+  const ratios = [1.5, 0.6, 1.2, 1.8, 1, 2.2, 0.7, 1.3, 1.6, 0.9, 2, 1.1];
+  const { boxes } = justifiedRows(ratios, 1000, { height: 200, gap: 10 });
+  boxes.forEach((box, i) => near(box.width / box.height, ratios[i]));
+  boxes.slice(1).forEach((box, i) => assert.ok(box.y > boxes[i].y || (box.y === boxes[i].y && box.x > boxes[i].x)));
+});
+
+test("justifiedRows ends a row at the height that is nearest to the aim", () => {
+  // Three photos give a row of 217.78 px, and four give 161.67 px. The aim is 200 px.
+  const { boxes } = justifiedRows(Array(8).fill(PHOTO), 1000, { height: 200, gap: 10 });
+  assert.equal(rowsOf(boxes)[0].length, 3);
+  // The sizes have two decimal places.
+  assert.deepEqual(boxes[1], { x: 336.67, y: 0, width: 326.67, height: 217.78 });
+});
+
+test("justifiedRows gives a last row that is not full the height of the aim, from the left", () => {
+  const one = justifiedRows([PHOTO], 1000, { height: 200, gap: 10 });
+  assert.deepEqual(one.boxes, [{ x: 0, y: 0, width: 300, height: 200 }]);
+  assert.equal(one.height, 200);
+  const two = justifiedRows([PHOTO, PORTRAIT], 1000, { height: 200, gap: 10 });
+  assert.deepEqual(two.boxes, [
+    { x: 0, y: 0, width: 300, height: 200 },
+    { x: 310, y: 0, width: 133.33, height: 200 },
+  ]);
+});
+
+test("justifiedRows fills the width with the last row when one more photo would end the row before itself", () => {
+  // On a phone, one photo is a row. The last photo is a row of the same size, not a smaller tile.
+  const { boxes } = justifiedRows([PHOTO, PHOTO], 358, { height: 180, gap: 4 });
+  assert.deepEqual(boxes, [
+    { x: 0, y: 0, width: 358, height: 238.67 },
+    { x: 0, y: 242.67, width: 358, height: 238.67 },
+  ]);
+});
+
+test("justifiedRows gives no negative size for a grid with no width", () => {
+  for (const width of [0, 3]) {
+    const { boxes, height } = justifiedRows([PHOTO, PANORAMA, PORTRAIT], width, { height: 200, gap: 10 });
+    assert.equal(boxes.length, 3);
+    boxes.forEach((box) => assert.ok(box.width >= 0 && box.height >= 0 && box.x >= 0 && box.y >= 0));
+    assert.ok(height >= 0);
+  }
+});
+
+test("justifiedRows shows a panorama in full: alone, its row is lower than the aim", () => {
+  const { boxes, height } = justifiedRows([PANORAMA], 1000, { height: 200, gap: 10 });
+  near(boxes[0].width, 1000);
+  near(boxes[0].height, 135.14);
+  near(height, 135.14);
+});
+
+test("justifiedRows puts one photo and a panorama in one row, so the photo does not fill the window", () => {
+  // Alone, the photo is 785 px high in this width. With the panorama, the row is 132 px high.
+  const { boxes } = justifiedRows([PHOTO, PANORAMA, PHOTO], 1178, { height: 232, gap: 6 });
+  assert.equal(boxes[0].y, boxes[1].y);
+  near(boxes[0].height, 131.69);
+  near(boxes[1].x + boxes[1].width, 1178);
+});
+
+test("justifiedRows ends a row before a panorama when the row is then near the aim", () => {
+  // Two photos alone are 391 px high. With the panorama, the row is 112 px high.
+  const { boxes } = justifiedRows([PHOTO, PHOTO, PANORAMA], 1178, { height: 232, gap: 6 });
+  near(boxes[0].height, 390.67);
+  near(boxes[1].x + boxes[1].width, 1178);
+  assert.ok(boxes[2].y > boxes[0].y);
+  near(boxes[2].width, 1178);
+});
+
+test("justifiedRows gives the height of the grid: the rows and the space between them", () => {
+  const { boxes, height } = justifiedRows([PHOTO, PHOTO, PANORAMA], 1178, { height: 232, gap: 6 });
+  near(boxes[2].y, boxes[0].height + 6);
+  near(height, boxes[2].y + boxes[2].height);
+});
+
+test("justifiedRows uses the ratio of a 3:2 photo for a ratio that is not a ratio", () => {
+  const { boxes } = justifiedRows([0, Number.NaN, undefined, -2], 5000, { height: 200, gap: 10 });
+  boxes.forEach((box) => near(box.width / box.height, PHOTO));
+});
+
+test("justifiedRows gives no box for no tile", () => {
+  assert.deepEqual(justifiedRows([], 1000, { height: 200, gap: 10 }), { boxes: [], height: 0 });
+});
+
+// Three rows of 200 px with a space of 10 px. The second row starts at 210 px and the third at 420 px.
+const BEFORE = [0, 0, 210, 210, 420].map((y) => ({ x: 0, y, width: 100, height: 200 }));
+
+test("scrollShift keeps the first tile in view at its place when the rows above it change", () => {
+  // The top of the grid is 300 px above the window. The first tile in view is the first tile of the second row.
+  const after = [0, 0, 260, 260, 470].map((y) => ({ x: 0, y, width: 100, height: 200 }));
+  assert.equal(scrollShift(BEFORE, after, -300), 50);
+  assert.equal(scrollShift(after, BEFORE, -300), -50);
+});
+
+test("scrollShift gives no scroll at the top of the page", () => {
+  const after = BEFORE.map((box) => ({ ...box, y: box.y + 70 }));
+  assert.equal(scrollShift(BEFORE, after, 0), 0);
+  assert.equal(scrollShift(BEFORE, after, 120), 0);
+});
+
+test("scrollShift gives no scroll when no tile is in view or the tile is not in the new rows", () => {
+  const after = BEFORE.map((box) => ({ ...box, y: box.y + 70 }));
+  assert.equal(scrollShift(BEFORE, after, -5000), 0);
+  assert.equal(scrollShift(BEFORE, after.slice(0, 2), -300), 0);
+  assert.equal(scrollShift([], after, -300), 0);
 });
