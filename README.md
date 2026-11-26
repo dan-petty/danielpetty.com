@@ -29,13 +29,13 @@ Personal containerized Fediverse server for [danielpetty.com](https://danielpett
 graph TD
     Client["Client / Browser"] -->|"http://127.0.0.1:8000"| EventStream["Event Stream Service (FastAPI)"]
     Client -->|"http://127.0.0.1:8080"| PixelfedApp["Pixelfed App (PHP / Apache)"]
-    
+
     subgraph "danielpetty.com Container Stack"
         subgraph "Personal Event Stream"
             EventStream --> Harvester["Activity Harvester (GitHub / RSS / Notes)"]
             EventStream --> EventDB[(Event Store / SQLite)]
         end
-        
+
         subgraph "Pixelfed Stack"
             PixelfedApp --> PixelfedWorker["Pixelfed Worker (Horizon)"]
             PixelfedApp --> PixelfedCron["Pixelfed Scheduler"]
@@ -175,6 +175,8 @@ Create your initial admin account. The command asks for the account details. Ans
 docker compose exec -u www-data pixelfed-app php artisan user:create
 ```
 
+The section "Admin Account Creation" below gives the rule for each answer.
+
 ---
 
 ## Hosted Pixelfed on Kubernetes
@@ -190,6 +192,19 @@ Create the initial administrator account on the cluster:
 ```bash
 kubectl -n danielpetty-com-pixelfed exec -it deploy/pixelfed-web -- gosu www-data php artisan user:create
 ```
+
+The command does not check the answers. Give these values:
+
+| Question | Answer |
+| --- | --- |
+| Name | The display name, for example `Daniel Petty`. 30 characters at most. |
+| Username | The short name of the account, for example `dan-petty`. It has 2 to 30 letters and digits, and at most one dash, period or underscore inside. Do not give the handle with the host (`name@host`): the pages of such an account return 404. |
+| Email | The address for the login. |
+| Make this user an admin? | `yes` |
+| Manually verify email address? | `yes`. This stack sends no mail. |
+
+To correct a user name or a name, log in and open `/i/admin/users/edit/<user id>`. Do not delete the account to make it again:
+the new account gets the next user id, and the account with the id 2 cannot use personal access keys (#94).
 
 ### 2. Portfolio Settings
 Pixelfed is set up as a photography portfolio. `k8s/pixelfed/settings/.env` holds each setting.
