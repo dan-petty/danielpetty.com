@@ -247,6 +247,11 @@ The gallery is the page `/gallery/` on the host of Pixelfed. It shows the public
 the 960 newest posts of an account at most. To show only one account, put its user name into the attribute
 `data-account` of `k8s/pixelfed/gallery/site/index.html`.
 
+- **Look**: The page has the colors of the desert southwest: bone, sand, red rock and turquoise. It has a light and a
+  dark form and follows the color setting of the visitor. `k8s/pixelfed/gallery/site/gallery.css` gives each color a name.
+- **Rows**: The previews are in rows that fill the width of the window. Each preview shows in full, and a panorama
+  alone in a row is lower than the other rows. The height that a row aims at grows with the window, from 180 px on a
+  phone to 380 px in a window of 3125 px or more. When the rows change, the first preview in view stays at its place.
 - **Photos**: A click opens a viewer that fills the window. The viewer loads tiles (OpenSeadragon). The visitor can
   zoom to the full size of a large photo, and the browser loads only the part in view.
 - **Panoramas**: A photo with an aspect ratio of 2.5 or more opens at the full height of the window. The visitor pans along it.
