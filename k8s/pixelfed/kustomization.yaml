@@ -17,6 +17,13 @@ resources:
 components:
   - settings
 
+# The host of Pixelfed. This repository holds a placeholder. The environment replaces it with a patch
+# of this ConfigMap (README.md, "Real hosts").
+configMapGenerator:
+  - name: pixelfed-host
+    literals:
+      - APP_DOMAIN=pixelfed-danielpetty-com.example.com
+
 images:
   - name: ghcr.io/jippi/docker-pixelfed
     newTag: v0.15.2-docker0-apache-8.4-bookworm@sha256:22b86f9b3f19d7c527d0335fd0325b04561397592949018aee74009ceb061322

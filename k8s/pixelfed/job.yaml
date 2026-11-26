@@ -106,6 +106,19 @@ spec:
                 touch /var/www/storage/docker/once/import:cities
               fi
           env:
+            # The host of this environment (pixelfed-host). The entries below copy it, so one value
+            # sets them all.
+            - name: APP_DOMAIN
+              valueFrom:
+                configMapKeyRef:
+                  name: pixelfed-host
+                  key: APP_DOMAIN
+            - name: APP_URL
+              value: https://$(APP_DOMAIN)
+            - name: ADMIN_DOMAIN
+              value: $(APP_DOMAIN)
+            - name: SESSION_DOMAIN
+              value: $(APP_DOMAIN)
             - name: DOCKER_APP_RUN_ONE_TIME_SETUP_TASKS
               value: "0"
             - name: ACTIVITY_PUB
