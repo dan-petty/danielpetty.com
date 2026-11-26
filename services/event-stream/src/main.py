@@ -78,7 +78,7 @@ async def _background_harvest_loop() -> None:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Application startup and shutdown management.
 
     The Prometheus listener serves the metrics on METRICS_PORT, not on the app
@@ -268,7 +268,7 @@ async def json_feed() -> JSONResponse:
 
 async def _stream_items(
     cursor: int, shutdown: anyio.Event
-) -> AsyncGenerator[ServerSentEvent, None]:
+) -> AsyncGenerator[ServerSentEvent]:
     """Yield an init event, then each item stored after rowid cursor, with its rowid as id.
 
     The generator ends when shutdown is set, so the stream ends with its last chunk.

@@ -38,7 +38,7 @@ NOTE_ITEM = ActivityItem(
 @pytest.fixture
 async def client(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> AsyncGenerator[httpx.AsyncClient, None]:
+) -> AsyncGenerator[httpx.AsyncClient]:
     """Serve the app on a temporary store with one GitHub item and one note."""
     store = ActivityStore(str(tmp_path / "events.db"))
     await store.initialize()
