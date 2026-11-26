@@ -1,0 +1,19 @@
+# Apache of the web container serves a file of its web root before Pixelfed gets the request.
+# Thus the page is at /gallery/ on the host of Pixelfed, and it can read the API and the tiles.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pixelfed-web
+spec:
+  template:
+    spec:
+      containers:
+        - name: pixelfed-web
+          volumeMounts:
+            - name: gallery-site
+              mountPath: /var/www/public/gallery
+              readOnly: true
+      volumes:
+        - name: gallery-site
+          configMap:
+            name: pixelfed-gallery-site

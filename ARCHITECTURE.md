@@ -91,6 +91,7 @@ The authoritative hosted deployment runs on the k3s cluster behind Cloudflare Ze
 | `danielpetty-com.<domain>` | `/api/notes` | `event-stream:8000` | `security-headers`, `notes-rate-limit`, `notes-body-limit` |
 | `danielpetty-com.<domain>` | `/api/stream/events` | `event-stream:8000` | `security-headers`, `stream-in-flight` |
 | `pixelfed-danielpetty-com.<domain>` | `/storage`, `/media`, `/custom-emojis` | `pixelfed-web:80` | `security-headers`, `media-cache` |
+| `pixelfed-danielpetty-com.<domain>` | `/storage/tiles` | `pixelfed-web:80` | `security-headers` |
 | `pixelfed-danielpetty-com.<domain>` | `/` | `pixelfed-web:80` | `security-headers` |
 
 Public traffic arrives through the Cloudflare edge tunnel (`*.<domain>`), enters Traefik via the `web` entrypoint,
@@ -205,6 +206,14 @@ Liveness probes check process health using `gosu www-data php artisan horizon:st
 ### Pixelfed Scheduler on the Cluster (`pixelfed-scheduler`)
 The hosted deployment runs the Laravel scheduler via `gosu www-data php artisan schedule:work` with `replicas: 1` and strategy `Recreate`.
 It runs periodic background tasks and cron jobs as a singleton Deployment.
+
+### Gallery on the Cluster (`pixelfed-tiler`, `/gallery/`)
+The gallery is the Kustomize component `k8s/pixelfed/gallery`. It adds no Service.
+The CronJob `pixelfed-tiler` runs `tile.php` in the Pixelfed image each 5 minutes, as user `www-data` with a read-only root file system.
+libvips writes a Deep Zoom pyramid and a preview of each photo into `storage/app/public/tiles` on the volume `pixelfed-storage`.
+The web container mounts the ConfigMap `pixelfed-gallery-site` at `/var/www/public/gallery`, and Apache serves it at `/gallery/`.
+The page reads the public posts from the Pixelfed API of the same host and shows the tiles with OpenSeadragon.
+The route `/storage/tiles` has no `media-cache`, so the 404 of a photo with no tiles yet does not stay in a cache.
 
 ---
 

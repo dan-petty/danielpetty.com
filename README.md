@@ -213,6 +213,7 @@ A visitor with no account can open these pages:
 
 | Page | Path | Content |
 | --- | --- | --- |
+| Gallery | `/gallery/` | Photos and videos. A photo opens in a viewer with deep zoom that fills the window (the section "Gallery"). |
 | Portfolio | `/i/portfolio/<user>` | Photos only. The Masonry layout keeps each aspect ratio and opens a lightbox with zoom and pan on the full file. |
 | Profile | `/<user>` | Photos and videos, with square thumbnails. |
 | Hashtag | `/discover/tags/<tag>` | Each public post with the hashtag. Use hashtags as categories, for example `#wildlife`, `#panorama` and `#timelapse`. |
@@ -224,10 +225,34 @@ After the account exists, the owner turns the Portfolio page on. This is a one-t
 2. On the tab Configure, set Portfolio Enabled to on.
 3. On the tab Customize, set Layout to Masonry and Color Scheme to dark.
 
-Each tile of the Portfolio page loads the full file, and Pixelfed has no middle sizes and no tiled zoom (#88).
-A page of large files is slow. A panorama with a height of 2160 pixels fills the height of a 4K screen at full zoom.
+Each tile of the Portfolio page loads the full file, so a page of large files is slow. The Gallery loads tiles.
 
-### 3. Operational Considerations
+### 3. Gallery
+The gallery is the page `/gallery/` on the host of Pixelfed. It shows each public photo and video of one account.
+The attribute `data-account` in `k8s/pixelfed/gallery/site/index.html` holds the user name of that account.
+
+- **Photos**: A click opens a viewer that fills the window. The viewer loads tiles (OpenSeadragon). The visitor can
+  zoom to the full size of a large photo, and the browser loads only the part in view.
+- **Panoramas**: A photo with an aspect ratio of 2.5 or more opens at the full height of the window. The visitor pans along it.
+- **Videos**: A video plays in the player of the browser, from the file that the owner uploaded.
+- **Fullscreen**: Use the button Fullscreen or the key `f`. The arrow keys go to the next and the previous item.
+- **Categories**: The hashtags of the posts are the filters of the page.
+
+The CronJob `pixelfed-tiler` runs each 5 minutes in the Pixelfed image (`k8s/pixelfed/gallery/tiler/tile.php`).
+For each photo below `storage/app/public/m`, it writes a Deep Zoom pyramid and a preview into `storage/app/public/tiles`.
+It removes the tiles of a photo that Pixelfed deleted. Before the tiles of a new photo exist, the viewer shows the full file.
+
+- **Tiles**: JPEG with quality 90, in sRGB, with no metadata. They need about as much space as the photos:
+  85 MiB for a photo file of 72 MiB.
+- **Work**: The tiles of a photo of 192 megapixels need 5 seconds and 0.4 GiB of memory. A photo that EXIF turns needs 8 seconds.
+- **A file that libvips cannot open**: It gets a marker `<name>.failed` in the tiles folder. Delete the marker to try again.
+- **OpenSeadragon**: The page loads it from cdnjs with an integrity value. Renovate updates the version and the value.
+- **Cache**: The tiles have no cache header from this stack, and Cloudflare uses its default times.
+  `k8s/pixelfed/gallery/ingress.yaml` gives the reason.
+
+Run the tests with `make test-gallery-page` and `make test-gallery-tiler`.
+
+### 4. Operational Considerations
 - **Offline APP_KEY**: Keep an offline copy of `APP_KEY` from Secret `danielpetty-com-pixelfed.pixelfed-app-key` in `danielpetty-com-secrets`. A future restore requires this key (#34).
 - **Database Migrations**: Schema migrations only move forward. A downgrade after a migration requires a point-in-time restore (#34).
 - **OAuth and API Access**: The Job `pixelfed-setup` makes the OAuth keys and two OAuth clients. Pixelfed refuses a key

@@ -1,0 +1,93 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pixelfed-tiler
+  labels:
+    app.kubernetes.io/name: pixelfed-tiler
+    app.kubernetes.io/part-of: pixelfed
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+    ignore-check.kube-linter.io/no-liveness-probe: "batch Job runs to completion"
+    ignore-check.kube-linter.io/no-readiness-probe: "batch Job runs to completion"
+spec:
+  # A new photo gets its tiles in 5 minutes at most. Until then, the page shows the full file.
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 240
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: pixelfed-tiler
+            app.kubernetes.io/part-of: pixelfed
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          automountServiceAccountToken: false
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: node-role.kubernetes.io/control-plane
+                        operator: DoesNotExist
+          # 33 is www-data, the owner of the files of Pixelfed. The script does not use the startup
+          # of the image, so it needs no root user and no writable root file system.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 33
+            runAsGroup: 33
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: pixelfed-tiler
+              # The image of Pixelfed has PHP and libvips, which makes the tiles.
+              image: ghcr.io/jippi/docker-pixelfed@sha256:da512d10931f13c9aa77eda133a84a08837ed042a844af09a3af6a4ce07ddeb0
+              imagePullPolicy: IfNotPresent
+              command:
+                - php
+                - /tiler/tile.php
+              env:
+                - name: TILER_SOURCE
+                  value: /var/www/storage/app/public/m
+                - name: TILER_TARGET
+                  value: /var/www/storage/app/public/tiles
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                seccompProfile:
+                  type: RuntimeDefault
+                capabilities:
+                  drop:
+                    - ALL
+              # The tiles of a photo of 192 megapixels need 0.4 GiB (README.md, "Gallery").
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  memory: 2Gi
+              volumeMounts:
+                - name: storage
+                  mountPath: /var/www/storage
+                - name: tiler
+                  mountPath: /tiler
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: storage
+              persistentVolumeClaim:
+                claimName: pixelfed-storage
+            - name: tiler
+              configMap:
+                name: pixelfed-gallery-tiler
+            # libvips puts a large photo that EXIF turns into a temporary file.
+            - name: tmp
+              emptyDir:
+                sizeLimit: 8Gi

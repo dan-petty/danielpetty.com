@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Daniel Petty Photos</title>
+  <meta name="description" content="Outdoor adventure, wildlife, panoramic landscape and timelapse photography by Daniel Petty.">
+  <link rel="stylesheet" href="gallery.css">
+  <!-- Renovate (manager html) updates the version and the integrity value of this tag. -->
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/6.1.1/openseadragon.min.js" integrity="sha512-JpQ9oAv9oa446xKS3oEbeEZThqrTktwlVFA1BCYjxei6ckmjnTLNzXiIX708rmElelb2Y/YzvgdRn3PkgWsJZw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script type="module" src="gallery.js"></script>
+</head>
+<!-- data-account is the user name of the Pixelfed account that the page shows. -->
+<body data-account="dan">
+  <header class="top">
+    <h1>Daniel Petty Photos</h1>
+    <nav id="tags" class="tags" aria-label="Categories"></nav>
+  </header>
+
+  <main>
+    <p id="status" class="status" role="status">Loading the photos.</p>
+    <div id="grid" class="grid"></div>
+  </main>
+
+  <footer class="foot">
+    <a id="profile" href="/">Profile on Pixelfed</a>
+  </footer>
+
+  <div id="viewer" class="viewer" role="dialog" aria-modal="true" aria-label="Viewer" hidden>
+    <div id="stage" class="stage"></div>
+    <div class="bar">
+      <p id="caption" class="caption"></p>
+      <div class="tools">
+        <a id="post" class="tool">Post</a>
+        <a id="original" class="tool">Full file</a>
+        <button id="zoom-out" class="tool" type="button" aria-label="Zoom out">&minus;</button>
+        <button id="zoom-in" class="tool" type="button" aria-label="Zoom in">+</button>
+        <button id="fit" class="tool" type="button">Fit</button>
+        <button id="fullscreen" class="tool" type="button">Fullscreen</button>
+        <button id="close" class="tool" type="button">Close</button>
+      </div>
+    </div>
+    <button id="previous" class="step previous" type="button" aria-label="Previous">&lsaquo;</button>
+    <button id="next" class="step next" type="button" aria-label="Next">&rsaquo;</button>
+  </div>
+</body>
+</html>

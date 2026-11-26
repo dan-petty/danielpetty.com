@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# The gallery: a page at /gallery/ that shows each photo with deep zoom and each video in the player
+# of the browser (README.md, "Gallery"). The tiler makes the tiles. The web container of Pixelfed
+# serves the page and the tiles, so the gallery needs no Service of its own.
+resources:
+  - cronjob.yaml
+  - ingress.yaml
+
+patches:
+  - path: web-patch.yaml
+
+configMapGenerator:
+  - name: pixelfed-gallery-site
+    files:
+      - site/index.html
+      - site/gallery.css
+      - site/gallery.js
+      - site/lib.js
+  - name: pixelfed-gallery-tiler
+    files:
+      - tiler/tile.php
