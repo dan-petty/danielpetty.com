@@ -275,7 +275,7 @@ The tiler removes the tiles of a photo that Pixelfed deleted, and makes new tile
   Delete the marker to try again at the next run.
 - **OpenSeadragon**: The page loads it from cdnjs with an integrity value. Renovate updates the version and the value.
 - **Cache**: The tiles have no cache header from this stack, and Cloudflare uses its default times.
-  The files of the page have `Cache-Control: no-cache`, so a change of the page shows at the next load.
+  The files of the page have `Cache-Control: private, no-cache`, so a change of the page shows at the next load.
   `k8s/pixelfed/gallery/ingress.yaml` gives the reasons.
 
 Run the tests with `make test-gallery-page` and `make test-gallery-tiler`.

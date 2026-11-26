@@ -219,7 +219,7 @@ The page reads `accounts.json` and then the public posts of each account from th
 (`/api/pixelfed/v1/accounts/<id>/statuses`). It shows the tiles with OpenSeadragon.
 It does not use `/api/v1/accounts/lookup`, which Pixelfed limits to 50 calls each day for one address.
 The route `/storage/tiles` has no `media-cache`, so the 404 of a photo with no tiles yet does not stay in a cache.
-The route `/gallery` sets `Cache-Control: no-cache`. The files of the page have fixed names, so each load asks the origin, and a change of the page shows at once.
+The route `/gallery` sets `Cache-Control: private, no-cache`. The files of the page have fixed names, so each load asks the origin, and a change of the page shows at once. Cloudflare replaces `no-cache` alone with a browser time of 8 hours on a style sheet or a script.
 
 ---
 
