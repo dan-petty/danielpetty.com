@@ -277,6 +277,9 @@ Run the tests with `make test-gallery-page` and `make test-gallery-tiler`.
 ### 4. Operational Considerations
 - **Offline APP_KEY**: Keep an offline copy of `APP_KEY` from Secret `danielpetty-com-pixelfed.pixelfed-app-key` in `danielpetty-com-secrets`. A future restore requires this key (#34).
 - **Database Migrations**: Schema migrations only move forward. A downgrade after a migration requires a point-in-time restore (#34).
+- **Updates**: Renovate updates the image of Pixelfed. The update check of the admin page cannot reach its server, because the pods
+  have no public egress. Thus its warning is off (`INSTANCE_SOFTWARE_UPDATE_DISABLE_FAILED_WARNING`), and the page always shows the
+  version as the latest.
 - **OAuth and API Access**: The Job `pixelfed-setup` makes the OAuth keys and two OAuth clients. Pixelfed refuses a key
   when the id of its account equals the id of its client, and the first account has the id 1. Thus client 1 is
   reserved, and nobody uses it. Client 2 issues the personal access keys (Settings > Applications). Keep the two clients.
