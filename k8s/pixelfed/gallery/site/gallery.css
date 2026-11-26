@@ -171,7 +171,8 @@ a {
   min-height: 0;
 }
 
-.stage video {
+.stage video,
+.stage > img {
   position: absolute;
   inset: 0;
   width: 100%;

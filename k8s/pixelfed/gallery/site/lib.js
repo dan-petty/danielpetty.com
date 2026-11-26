@@ -17,7 +17,17 @@ export function sitePath(url, base) {
     return null;
   }
   const web = parsed.protocol === "https:" || parsed.protocol === "http:";
-  return web && parsed.hostname === site.hostname ? parsed.pathname : null;
+  // A browser reads a path that starts with // as the name of another host.
+  if (!web || parsed.hostname !== site.hostname || parsed.pathname.startsWith("//")) {
+    return null;
+  }
+  return parsed.pathname;
+}
+
+/** The account ids of the list that the tiler writes (accounts.json). An id has only digits. */
+export function accountIds(list) {
+  const ids = Array.isArray(list?.accounts) ? list.accounts : [];
+  return ids.filter((id) => typeof id === "string" && /^[0-9]+$/.test(id));
 }
 
 /**
@@ -34,13 +44,18 @@ export function mediaPaths(path) {
 
 /**
  * One gallery item for each photo and video of the public posts, in the order of the posts.
- * A post that occurs two times gives its items one time.
+ * A post that occurs two times gives its items one time. With a user name, only the posts of that
+ * account give items.
  */
-export function galleryItems(statuses, base) {
+export function galleryItems(statuses, base, username = "") {
   const items = [];
   const seen = new Set();
+  const only = username.toLowerCase();
   for (const status of statuses) {
     if (status.visibility !== "public" || seen.has(status.id)) {
+      continue;
+    }
+    if (only !== "" && status.account?.username?.toLowerCase() !== only) {
       continue;
     }
     seen.add(status.id);
@@ -51,10 +66,13 @@ export function galleryItems(statuses, base) {
         return;
       }
       const thumbnail = sitePath(media.preview_url, base);
-      const tiles = media.type === "image" ? mediaPaths(original) : null;
+      // The tiler makes no tiles of a GIF, and the page shows it as a plain image, so it can move.
+      const animation = media.type === "image" && original.toLowerCase().endsWith(".gif");
+      const kind = media.type === "video" ? "video" : animation ? "animation" : "photo";
+      const tiles = kind === "photo" ? mediaPaths(original) : null;
       items.push({
         id: `${status.id}-${index}`,
-        kind: media.type === "video" ? "video" : "photo",
+        kind,
         original,
         dzi: tiles?.dzi ?? null,
         // A photo shows the preview of the tiler. A video shows the thumbnail of Pixelfed.
@@ -91,4 +109,16 @@ export function nextMaxId(statuses) {
     }
   }
   return lowest;
+}
+
+/** True when an element is in fullscreen. A browser with no fullscreen API (an iPhone) gives false. */
+export function inFullscreen(doc) {
+  return Boolean(doc.fullscreenElement);
+}
+
+/** Leave the fullscreen, if an element is in fullscreen. */
+export function leaveFullscreen(doc) {
+  if (inFullscreen(doc) && typeof doc.exitFullscreen === "function") {
+    doc.exitFullscreen();
+  }
 }

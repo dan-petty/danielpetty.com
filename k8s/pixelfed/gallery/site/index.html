@@ -11,8 +11,8 @@
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/6.1.1/openseadragon.min.js" integrity="sha512-JpQ9oAv9oa446xKS3oEbeEZThqrTktwlVFA1BCYjxei6ckmjnTLNzXiIX708rmElelb2Y/YzvgdRn3PkgWsJZw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script type="module" src="gallery.js"></script>
 </head>
-<!-- data-account is the user name of the Pixelfed account that the page shows. -->
-<body data-account="dan">
+<!-- The page shows the public posts of each account. With a user name in data-account, it shows only that account. -->
+<body data-account="">
   <header class="top">
     <h1>Daniel Petty Photos</h1>
     <nav id="tags" class="tags" aria-label="Categories"></nav>
@@ -24,7 +24,7 @@
   </main>
 
   <footer class="foot">
-    <a id="profile" href="/">Profile on Pixelfed</a>
+    <a id="profile" hidden>Profile on Pixelfed</a>
   </footer>
 
   <div id="viewer" class="viewer" role="dialog" aria-modal="true" aria-label="Viewer" hidden>

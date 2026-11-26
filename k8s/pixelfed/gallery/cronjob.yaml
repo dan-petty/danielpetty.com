@@ -10,12 +10,14 @@ metadata:
     ignore-check.kube-linter.io/no-liveness-probe: "batch Job runs to completion"
     ignore-check.kube-linter.io/no-readiness-probe: "batch Job runs to completion"
 spec:
-  # A new photo gets its tiles in 5 minutes at most. Until then, the page shows the full file.
+  # The tiler reads a file that is 2 minutes old, so a new photo gets its tiles in 7 minutes at most.
+  # Until then, the page shows the full file.
   schedule: "*/5 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 240
   successfulJobsHistoryLimit: 1
-  failedJobsHistoryLimit: 2
+  # The last Job that failed stays, with the name of the photo in its log.
+  failedJobsHistoryLimit: 1
   jobTemplate:
     spec:
       backoffLimit: 0
@@ -57,6 +59,9 @@ spec:
                   value: /var/www/storage/app/public/m
                 - name: TILER_TARGET
                   value: /var/www/storage/app/public/tiles
+                # The web server shows only storage/app/public, so it does not show the work.
+                - name: TILER_WORK
+                  value: /var/www/storage/app/tiler-work
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true

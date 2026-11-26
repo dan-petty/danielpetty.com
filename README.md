@@ -228,24 +228,31 @@ After the account exists, the owner turns the Portfolio page on. This is a one-t
 Each tile of the Portfolio page loads the full file, so a page of large files is slow. The Gallery loads tiles.
 
 ### 3. Gallery
-The gallery is the page `/gallery/` on the host of Pixelfed. It shows each public photo and video of one account.
-The attribute `data-account` in `k8s/pixelfed/gallery/site/index.html` holds the user name of that account.
+The gallery is the page `/gallery/` on the host of Pixelfed. It shows the public photos and videos of each account:
+the 960 newest posts of an account at most. To show only one account, put its user name into the attribute
+`data-account` of `k8s/pixelfed/gallery/site/index.html`.
 
 - **Photos**: A click opens a viewer that fills the window. The viewer loads tiles (OpenSeadragon). The visitor can
   zoom to the full size of a large photo, and the browser loads only the part in view.
 - **Panoramas**: A photo with an aspect ratio of 2.5 or more opens at the full height of the window. The visitor pans along it.
 - **Videos**: A video plays in the player of the browser, from the file that the owner uploaded.
 - **Fullscreen**: Use the button Fullscreen or the key `f`. The arrow keys go to the next and the previous item.
+  An iPhone has no fullscreen for a page, only for a video.
 - **Categories**: The hashtags of the posts are the filters of the page.
+- **GIF**: A GIF shows as a plain image with no tiles. An animated WebP gets tiles of its first frame.
 
 The CronJob `pixelfed-tiler` runs each 5 minutes in the Pixelfed image (`k8s/pixelfed/gallery/tiler/tile.php`).
-For each photo below `storage/app/public/m`, it writes a Deep Zoom pyramid and a preview into `storage/app/public/tiles`.
-It removes the tiles of a photo that Pixelfed deleted. Before the tiles of a new photo exist, the viewer shows the full file.
+It reads a photo below `storage/app/public/m` when the file is 2 minutes old, and writes a Deep Zoom pyramid and a
+preview into `storage/app/public/tiles`. Thus a new photo has its tiles after 7 minutes at most. Until then, the viewer
+shows the full file. The tiler also writes `accounts.json`, the list of the accounts that have files. The page reads it.
+The tiler removes the tiles of a photo that Pixelfed deleted, and makes new tiles for a file that changed.
 
 - **Tiles**: JPEG with quality 90, in sRGB, with no metadata. They need about as much space as the photos:
   85 MiB for a photo file of 72 MiB.
 - **Work**: The tiles of a photo of 192 megapixels need 5 seconds and 0.4 GiB of memory. A photo that EXIF turns needs 8 seconds.
-- **A file that libvips cannot open**: It gets a marker `<name>.failed` in the tiles folder. Delete the marker to try again.
+- **A photo that fails**: The Job of that run fails, and its log names the file. The other photos get their tiles.
+  The photo keeps a marker `<name>.failed` in the tiles folder, and the tiler tries it again after one day.
+  Delete the marker to try again at the next run.
 - **OpenSeadragon**: The page loads it from cdnjs with an integrity value. Renovate updates the version and the value.
 - **Cache**: The tiles have no cache header from this stack, and Cloudflare uses its default times.
   `k8s/pixelfed/gallery/ingress.yaml` gives the reason.
