@@ -230,6 +230,9 @@ A page of large files is slow. A panorama with a height of 2160 pixels fills the
 ### 3. Operational Considerations
 - **Offline APP_KEY**: Keep an offline copy of `APP_KEY` from Secret `danielpetty-com-pixelfed.pixelfed-app-key` in `danielpetty-com-secrets`. A future restore requires this key (#34).
 - **Database Migrations**: Schema migrations only move forward. A downgrade after a migration requires a point-in-time restore (#34).
+- **OAuth and API Access**: The Job `pixelfed-setup` makes the OAuth keys and two OAuth clients. Pixelfed refuses a key
+  when the id of its account equals the id of its client, and the first account has the id 1. Thus client 1 is
+  reserved, and nobody uses it. Client 2 issues the personal access keys (Settings > Applications). Keep the two clients.
 - **Architecture Exceptions**:
   - The image entrypoint starts as root to adjust file ownership.
   - The container requires a writable root filesystem for template rendering.

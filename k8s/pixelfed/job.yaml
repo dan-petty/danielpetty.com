@@ -105,6 +105,21 @@ spec:
                 gosu www-data php artisan import:cities
                 touch /var/www/storage/docker/once/import:cities
               fi
+              # The API and each app log in with OAuth, which needs these keys.
+              if [ ! -f /var/www/storage/docker/once/passport:keys ]; then
+                gosu www-data php artisan passport:keys
+                touch /var/www/storage/docker/once/passport:keys
+              fi
+              # Pixelfed refuses a key when the id of its account equals the id of its OAuth client. The
+              # first account has the id 1, so nobody must use the first client. The second client issues
+              # the personal access keys. --silent keeps each client secret out of the log.
+              if [ ! -f /var/www/storage/docker/once/passport:clients ]; then
+                gosu www-data php artisan passport:client --client --silent --no-interaction \
+                  --name "Reserved: client 1 does not work for account 1"
+                gosu www-data php artisan passport:client --personal --silent --no-interaction \
+                  --name "Personal access keys" --provider users
+                touch /var/www/storage/docker/once/passport:clients
+              fi
           env:
             # The host of this environment (pixelfed-host). The entries below copy it, so one value
             # sets them all.
