@@ -7,6 +7,9 @@ metadata:
     app.kubernetes.io/part-of: pixelfed
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    # The storage class binds a volume when its first pod runs. The setup Job of wave 3 is that pod.
+    # In an earlier wave, Argo CD waits for the Pending claim and never starts the Job.
+    argocd.argoproj.io/sync-wave: "3"
 spec:
   storageClassName: local-path-retain
   accessModes:
