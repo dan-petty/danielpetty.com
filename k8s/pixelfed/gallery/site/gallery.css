@@ -1,0 +1,276 @@
+/* The gallery page: a dark page, rows of previews with their aspect ratio, and a viewer that fills the window. */
+
+:root {
+  --ground: #0b0b0c;
+  --panel: #17181a;
+  --line: #2a2c30;
+  --text: #e9e7e3;
+  --dim: #a09d97;
+  --accent: #f0b35a;
+  --row: 260px;
+  --gap: 6px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--ground);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 24px;
+  padding: 28px max(16px, env(safe-area-inset-left)) 16px;
+}
+
+.top h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag {
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.tag:hover,
+.tag:focus-visible {
+  color: var(--text);
+  border-color: var(--dim);
+}
+
+.tag[aria-pressed="true"] {
+  color: var(--ground);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.status {
+  margin: 0;
+  padding: 0 16px 16px;
+  color: var(--dim);
+}
+
+/* Each tile has the height of the row and the width of its preview. It grows to fill the row. */
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  padding: 0 var(--gap);
+}
+
+/* An empty last element takes the free space, so the tiles of the last row do not grow wide. */
+.grid::after {
+  content: "";
+  flex-grow: 1000;
+}
+
+.tile {
+  position: relative;
+  flex: 1 1 auto;
+  height: var(--row);
+  min-width: 120px;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--panel);
+}
+
+.tile img {
+  display: block;
+  height: 100%;
+  min-width: 100%;
+  max-width: 100%;
+  object-fit: cover;
+  transition: opacity 0.2s;
+}
+
+.tile:hover img,
+.tile:focus-visible img {
+  opacity: 0.85;
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The mark of a video: a triangle in a circle. */
+.tile.video::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 65%);
+}
+
+.tile.video::after {
+  content: "";
+  position: absolute;
+  left: 25px;
+  bottom: 21px;
+  border-style: solid;
+  border-width: 8px 0 8px 13px;
+  border-color: transparent transparent transparent var(--text);
+}
+
+.foot {
+  padding: 32px 16px 40px;
+  color: var(--dim);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+/* The viewer covers the window. In fullscreen it is the only element on the screen. */
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+}
+
+.viewer[hidden] {
+  display: none;
+}
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.stage video,
+.stage > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 8px max(12px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-bottom));
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+.caption {
+  flex: 1 1 240px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tool {
+  min-width: 40px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tool:hover,
+.tool:focus-visible {
+  border-color: var(--dim);
+}
+
+.tool[hidden] {
+  display: none;
+}
+
+.step {
+  position: absolute;
+  top: calc(50% - 56px);
+  width: 48px;
+  height: 72px;
+  border: 0;
+  background: rgb(0 0 0 / 35%);
+  color: var(--text);
+  font-size: 2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.step:hover,
+.step:focus-visible {
+  background: rgb(0 0 0 / 70%);
+}
+
+.step.previous {
+  left: 0;
+  border-radius: 0 8px 8px 0;
+}
+
+.step.next {
+  right: 0;
+  border-radius: 8px 0 0 8px;
+}
+
+.step[hidden] {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --row: 180px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile img {
+    transition: none;
+  }
+}

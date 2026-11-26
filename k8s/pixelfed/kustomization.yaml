@@ -16,6 +16,7 @@ resources:
 
 components:
   - settings
+  - gallery
 
 # The host of Pixelfed. This repository holds a placeholder. The environment replaces it with a patch
 # of this ConfigMap (README.md, "Real hosts").

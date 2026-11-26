@@ -1,0 +1,26 @@
+# The Ingress pixelfed-media puts a cache time of 30 days on each reply below /storage, also on a 404.
+# The page asks for the tiles of a new photo before the tiler has made them. That 404 must not stay
+# in a cache, so the tiles have this route with no cache header. Cloudflare then uses its default times.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pixelfed-tiles
+  labels:
+    app.kubernetes.io/name: pixelfed-tiles
+    app.kubernetes.io/part-of: pixelfed
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: danielpetty-com-pixelfed-security-headers@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: pixelfed-danielpetty-com.example.com
+      http:
+        paths:
+          - path: /storage/tiles
+            pathType: Prefix
+            backend:
+              service:
+                name: pixelfed-web
+                port:
+                  number: 80
