@@ -67,6 +67,30 @@ The authoritative hosted deployment runs on the k3s cluster at `danielpetty-com.
   directly into the Application state.
 - **External Secrets Operator**: Syncs secrets from the `store` SecretStore in `danielpetty-com-secrets`.
 
+### Real hosts
+The manifests hold placeholder hosts under `example.com`. The environment gives the real hosts: the
+services entry patches `APP_DOMAIN` in the ConfigMap `event-stream` and in the ConfigMap
+`pixelfed-host`. `replacements` in `k8s/kustomization.yaml` copy each value into the Ingresses and the
+probes, and the Pixelfed containers read it from the ConfigMap.
+
+```yaml
+patches:
+  - target:
+      kind: ConfigMap
+      name: event-stream
+    patch: |-
+      - op: replace
+        path: /data/APP_DOMAIN
+        value: site.example.org
+  - target:
+      kind: ConfigMap
+      name: pixelfed-host
+    patch: |-
+      - op: replace
+        path: /data/APP_DOMAIN
+        value: photos.example.org
+```
+
 ### Secrets
 The cluster makes `NOTE_API_KEY`, the Pixelfed `APP_KEY` and the Pixelfed Valkey password one time.
 Each value stays in the store namespace `danielpetty-com-secrets` and does not change.

@@ -4,3 +4,36 @@ kind: Kustomization
 resources:
   - event-stream
   - pixelfed
+
+# Each host comes from one ConfigMap in each namespace: event-stream and pixelfed-host. Argo CD applies
+# the patches of the environment before these replacements, so a patch of the ConfigMap changes
+# every copy (README.md, "Real hosts").
+replacements:
+  - source:
+      kind: ConfigMap
+      name: event-stream
+      namespace: danielpetty-com
+      fieldPath: data.APP_DOMAIN
+    targets:
+      - select:
+          kind: Ingress
+          namespace: danielpetty-com
+        fieldPaths:
+          - spec.rules.*.host
+  - source:
+      kind: ConfigMap
+      name: pixelfed-host
+      namespace: danielpetty-com-pixelfed
+      fieldPath: data.APP_DOMAIN
+    targets:
+      - select:
+          kind: Ingress
+          namespace: danielpetty-com-pixelfed
+        fieldPaths:
+          - spec.rules.*.host
+      - select:
+          kind: Deployment
+          name: pixelfed-web
+        fieldPaths:
+          - spec.template.spec.containers.[name=pixelfed-web].startupProbe.httpGet.httpHeaders.[name=Host].value
+          - spec.template.spec.containers.[name=pixelfed-web].readinessProbe.httpGet.httpHeaders.[name=Host].value
