@@ -67,6 +67,21 @@ The authoritative hosted deployment runs on the k3s cluster at `danielpetty-com.
   directly into the Application state.
 - **External Secrets Operator**: Syncs secrets from the `store` SecretStore in `danielpetty-com-secrets`.
 
+### Secrets
+The cluster makes `NOTE_API_KEY`, the Pixelfed `APP_KEY` and the Pixelfed Valkey password one time.
+Each value stays in the store namespace `danielpetty-com-secrets` and does not change.
+
+A person types one value before the first sync, one time for each cluster: the Secret
+`danielpetty-com.event-stream-typed` with the key `GITHUB_TOKEN`. The sync waits until it exists. An
+empty value is valid. Run this command, type or paste the token (or nothing), and press Enter. The value stays out of the
+shell history:
+
+```bash
+read -rs TOKEN && printf '%s' "$TOKEN" \
+  | kubectl -n danielpetty-com-secrets create secret generic danielpetty-com.event-stream-typed \
+      --from-file=GITHUB_TOKEN=/dev/stdin; unset TOKEN
+```
+
 ### Rollback Runbook
 To roll back a faulty release:
 1. Revert the faulty commit on `main` and push the revert:
