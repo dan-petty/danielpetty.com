@@ -1,15 +1,4 @@
 # The written judgments of the trivy config scan of the K8s renders (SECURITY.md):
 # The render step writes each object to its own file <n>-kustomize-<root>/<namespace>/<kind>-<name>.yaml
 # (scripts/k8s-validate.sh).
-misconfigurations:
-  - id: KSV-0014
-    paths:
-      - "*/danielpetty-com-pixelfed/Deployment-pixelfed-web.yaml"
-      - "*/danielpetty-com-pixelfed/Deployment-pixelfed-horizon.yaml"
-      - "*/danielpetty-com-pixelfed/Deployment-pixelfed-scheduler.yaml"
-      - "*/danielpetty-com-pixelfed/Job-pixelfed-setup.yaml"
-    statement: >-
-      Pixelfed upstream Apache and PHP entrypoints render templates into /etc and write runtime files.
-      First entry 2026-11-23; an agent renews it 3 days at a time up to 2026-12-07 at most
-      (dan-petty/danielpetty.com#115)
-    expired_at: 2026-12-04
+misconfigurations: []
