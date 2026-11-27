@@ -204,7 +204,8 @@ The command does not check the answers. Give these values:
 | Manually verify email address? | `yes`. This stack sends no mail. |
 
 To correct a user name or a name, log in and open `/i/admin/users/edit/<user id>`. Do not delete the account to make it again:
-the new account gets the next user id, and the account with the id 2 cannot use personal access keys (#94).
+the new account gets the next user id, and personal access keys work for each account because the OAuth client ids
+start at 100000.
 
 ### 2. Portfolio Settings
 Pixelfed is set up as a photography portfolio. `k8s/pixelfed/settings/.env` holds each setting.
@@ -286,14 +287,45 @@ Run the tests with `make test-gallery-page` and `make test-gallery-tiler`.
 - **Updates**: Renovate updates the image of Pixelfed. The update check of the admin page cannot reach its server, because the pods
   have no public egress. Thus its warning is off (`INSTANCE_SOFTWARE_UPDATE_DISABLE_FAILED_WARNING`), and the page always shows the
   version as the latest.
-- **OAuth and API Access**: The Job `pixelfed-setup` makes the OAuth keys and two OAuth clients. Pixelfed refuses a key
-  when the id of its account equals the id of its client, and the first account has the id 1. Thus client 1 is
-  reserved, and nobody uses it. Client 2 issues the personal access keys (Settings > Applications). Keep the two clients.
+- **OAuth and API Access**: The Job `pixelfed-setup` makes the OAuth keys and one OAuth client. The OAuth client ids
+  start at 100000, so no client id equals an account id and each account can use a personal access key. The newest
+  active personal client issues the personal access keys (Settings > Applications). A revocation of a client stops
+  each key that the client issued.
 - **Architecture Exceptions**:
   - The image entrypoint starts as root to adjust file ownership.
   - The container requires a writable root filesystem for template rendering.
   - The namespace enforces Pod Security `baseline`.
   - Web and worker pods share one ReadWriteOnce volume `pixelfed-storage` on one node.
+
+#### Live-host OAuth Client Migration
+Run these steps one time on the live host after the merge. Each command runs in the pod of `deploy/pixelfed-web`:
+
+```bash
+# Move the client sequence with the statement of the Job.
+kubectl -n danielpetty-com-pixelfed exec deploy/pixelfed-web -- gosu www-data php artisan tinker --execute="DB::statement('SELECT setval(\'oauth_clients_id_seq\', GREATEST(100000, (SELECT COALESCE(MAX(id), 0) + 1 FROM oauth_clients)), false)');"
+# Make the client that issues the personal access keys.
+kubectl -n danielpetty-com-pixelfed exec deploy/pixelfed-web -- gosu www-data php artisan passport:client --personal --silent --no-interaction --name "Personal access keys" --provider users
+# Forget the cached client id, so Pixelfed picks the new client.
+kubectl -n danielpetty-com-pixelfed exec deploy/pixelfed-web -- gosu www-data php artisan cache:forget pf:passport:personal-access-client-id:users
+```
+
+The sequence statement moves `oauth_clients_id_seq` to the larger of 100000 and the largest client id plus one, so the
+new client gets an id of at least 100000 and no client id equals an account id.
+
+Pixelfed keeps the id of the personal client in the cache key `pf:passport:personal-access-client-id:users` and uses it
+while that client is active. When the key is absent, Pixelfed picks the newest active personal client, so the forget
+moves each new personal access key to the new client.
+
+Client 2 stays active, and each key that exists now keeps working. Do not revoke client 2: a revocation stops each key
+that client 2 issued.
+
+Last, the owner makes one key in Settings > Applications and reads the client of the newest key of the account:
+
+```bash
+kubectl -n danielpetty-com-pixelfed exec deploy/pixelfed-web -- gosu www-data php artisan tinker --execute='echo DB::table("oauth_access_tokens")->where("user_id", 1)->orderByDesc("created_at")->value("client_id");'
+```
+
+The output is at least 100000. Delete that key after the check when no tool needs it.
 
 ---
 

@@ -110,14 +110,17 @@ spec:
                 gosu www-data php artisan passport:keys
                 touch /var/www/storage/docker/once/passport:keys
               fi
-              # Pixelfed refuses a key when the id of its account equals the id of its OAuth client. The
-              # first account has the id 1, so nobody must use the first client. The second client issues
-              # the personal access keys. --silent keeps each client secret out of the log.
+              # Pixelfed refuses a key when the id of its account equals the id of its OAuth client, so
+              # the OAuth client ids start at 100000 and no client id equals an account id. setval never
+              # sets the sequence at or below an existing client id, so this block can run again on a
+              # database that already holds a client. The personal client issues the access keys.
+              # --silent keeps the client secret out of the log. Pixelfed keeps the id of the personal
+              # client in a cache key, so the forget makes it pick the newest personal client.
               if [ ! -f /var/www/storage/docker/once/passport:clients ]; then
-                gosu www-data php artisan passport:client --client --silent --no-interaction \
-                  --name "Reserved: client 1 does not work for account 1"
+                gosu www-data php artisan tinker --execute="DB::statement('SELECT setval(\'oauth_clients_id_seq\', GREATEST(100000, (SELECT COALESCE(MAX(id), 0) + 1 FROM oauth_clients)), false)');"
                 gosu www-data php artisan passport:client --personal --silent --no-interaction \
                   --name "Personal access keys" --provider users
+                gosu www-data php artisan cache:forget pf:passport:personal-access-client-id:users
                 touch /var/www/storage/docker/once/passport:clients
               fi
           env:
