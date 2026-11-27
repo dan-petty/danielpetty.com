@@ -1,9 +1,15 @@
 # Copier writes this file. Change an answer with `copier update --data <question>=<answer>`, not here.
-_commit: v0.24.1
+_commit: v0.25.3
 _src_path: https://github.com/dan-petty/infra.git
 code_coverage: false
 code_owner: '@dan-petty'
 release_flow: false
-scopes: ''
-
-#copier updated
+required_checks: ''
+scope_descriptions:
+    ci: GitHub Actions workflows, pre-commit hooks, CI gates, and runners
+    deps: Dependency pins, upgrades and the supply chain
+    harvester: Activity harvester of the event-stream service
+    infra: Docker container images, DevContainers, and infrastructure tooling
+    k8s: Kubernetes manifests, Kustomize overlays and cluster resources
+    pixelfed: 'Pixelfed services: image, configuration and first-time setup'
+scopes: pixelfed,harvester,infra,k8s
