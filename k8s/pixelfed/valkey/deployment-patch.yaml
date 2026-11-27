@@ -5,6 +5,16 @@ metadata:
 spec:
   template:
     spec:
+      # The Longhorn CSI plugin runs only on the storage nodes, so a pod with a volume of the class
+      # `longhorn` must run on one of them (#108).
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node.longhorn.io/create-default-disk
+                    operator: In
+                    values: ["true"]
       containers:
         - name: valkey
           env:

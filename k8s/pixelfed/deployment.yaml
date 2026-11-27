@@ -33,8 +33,9 @@ spec:
           requiredDuringSchedulingIgnoredDuringExecution:
             nodeSelectorTerms:
               - matchExpressions:
-                  - key: node-role.kubernetes.io/control-plane
-                    operator: DoesNotExist
+                  - key: node.longhorn.io/create-default-disk
+                    operator: In
+                    values: ["true"]
       securityContext:
         seccompProfile:
           type: RuntimeDefault
@@ -216,8 +217,9 @@ spec:
           requiredDuringSchedulingIgnoredDuringExecution:
             nodeSelectorTerms:
               - matchExpressions:
-                  - key: node-role.kubernetes.io/control-plane
-                    operator: DoesNotExist
+                  - key: node.longhorn.io/create-default-disk
+                    operator: In
+                    values: ["true"]
       securityContext:
         seccompProfile:
           type: RuntimeDefault
@@ -388,8 +390,9 @@ spec:
           requiredDuringSchedulingIgnoredDuringExecution:
             nodeSelectorTerms:
               - matchExpressions:
-                  - key: node-role.kubernetes.io/control-plane
-                    operator: DoesNotExist
+                  - key: node.longhorn.io/create-default-disk
+                    operator: In
+                    values: ["true"]
       securityContext:
         seccompProfile:
           type: RuntimeDefault
