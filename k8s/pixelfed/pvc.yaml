@@ -7,13 +7,16 @@ metadata:
     app.kubernetes.io/part-of: pixelfed
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
-    # The storage class binds a volume when its first pod runs. The setup Job of wave 3 is that pod.
-    # In an earlier wave, Argo CD waits for the Pending claim and never starts the Job.
+    # The claim is made in wave 3, with the setup Job that mounts it first.
     argocd.argoproj.io/sync-wave: "3"
 spec:
-  storageClassName: local-path-retain
+  # Two copies on the storage nodes, so Pixelfed can start on another storage node when its node is
+  # down (#108). The web, horizon and scheduler pods, the setup Job and the gallery tiler all mount
+  # the claim, so it is ReadWriteMany: Longhorn serves it over NFS from a share manager pod, and the
+  # pods can run on different storage nodes.
+  storageClassName: longhorn
   accessModes:
-    - ReadWriteOnce
+    - ReadWriteMany
   resources:
     requests:
       storage: 20Gi

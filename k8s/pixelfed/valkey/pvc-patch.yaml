@@ -3,4 +3,5 @@ kind: PersistentVolumeClaim
 metadata:
   name: valkey-data
 spec:
-  storageClassName: local-path
+  # Two copies on the storage nodes (#108).
+  storageClassName: longhorn

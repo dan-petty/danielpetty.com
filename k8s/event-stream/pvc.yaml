@@ -5,7 +5,8 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
-  storageClassName: local-path-retain
+  # Two copies on the storage nodes (#108).
+  storageClassName: longhorn
   accessModes:
     - ReadWriteOnce
   resources:
