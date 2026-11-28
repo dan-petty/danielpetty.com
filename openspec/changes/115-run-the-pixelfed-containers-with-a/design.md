@@ -14,6 +14,7 @@
 - **Give the scan scenario of the delta two live `kubectl` checks as its proof, beside the `trivy config` command**: The `Validate K8s / Validate` job is a name and not a command, and a test that reads `k8s/pixelfed/deployment.yaml` asserts a value of the file; a live `kubectl` read of the running workloads proves the field on the system that serves traffic.
 - **Scan each manifest alone in its own group, and scan the whole render only after both manifests are fixed**: `k8s/pixelfed/kustomization.yaml:15:` `- job.yaml` puts the Job in the same render as the Deployments, so a whole-render scan in group 1 would report the Job's finding, which group 2 changes later.
 - **Prove the manifest groups with the scans and the live checks in a `process`, and the two removals with `! git grep`**: The repository holds no `pyproject.toml` and no `src/`, so no `uv run devops` command resolves here, and the step pod has no client of the cluster and no network.
+- **Prove the architecture group with `grep -n -F` and `! git grep` on `ARCHITECTURE.md`**: The searches fail on the base, where `ARCHITECTURE.md` names no `init-config` and SC1 has the title `Pixelfed Root Entrypoint and Writable Filesystem`, and they pass when the document records the read-only root, so the implement step proves the edit with programs that it can run.
 
 ## Rejected alternatives
 
@@ -27,6 +28,7 @@
 - **Leave the `init-config` init container without `readOnlyRootFilesystem`**: KSV-0014 is reported for each container that lacks the field, so the new init container fails the job at `.github/workflows/ci.yml:14:` `name: Validate K8s`.
 - **Scan the whole render for KSV-0014 in group 1**: `k8s/pixelfed/kustomization.yaml:15:` `- job.yaml` puts the Job in the same render, and the Job gets its read-only root in group 2, so the scan of group 1 would report its finding and the step would stop.
 - **Give the scan scenario only the `trivy config` command and the `Validate K8s / Validate` job name as its proof**: The validation refused that scenario, because a job name is no command and a test that reads `k8s/pixelfed/deployment.yaml` is no proof of a running container.
+- **Prove the architecture group with `uv run devops ci docs`**: That command checks the generated documents of devops-cli against a `docs/` folder, and this repository has no `docs/` folder and no documents generator, so the command can never pass here.
 
 ## Unchanged references
 
