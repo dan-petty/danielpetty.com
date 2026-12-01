@@ -5,7 +5,7 @@ code_coverage: false
 code_owner: '@dan-petty'
 extra_labels: {}
 release_flow: false
-required_checks: ''
+required_checks: CI gate
 scope_descriptions:
     ci: GitHub Actions workflows, pre-commit hooks, CI gates, and runners
     deps: Dependency pins, upgrades and the supply chain
