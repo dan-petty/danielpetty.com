@@ -343,11 +343,19 @@ The output is at least 100000. Delete that key after the check when no tool need
 
 ---
 
+## CI Checks
+
+The workflow `CI Quality Gate` (`.github/workflows/ci.yml`) runs for each pull request into `main`, each push to `main` and each manual run. The job `CI gate` gives one result for the workflow: it fails when a job of the workflow fails or is cancelled. `github/repository.yaml` declares it as a required check of `main`.
+
+A push to `main` skips the K8s, Docker Compose and gallery page checks. A branch that is behind `main` can merge, so two pull requests can break `main` together. The next run of a pull request shows such a break. Argo CD synchronizes `k8s/` from `main` without that run. A manual run on `main` does each check at once, and it also publishes the image.
+
+---
+
 ## Event Stream Image
 
-The CI workflow builds the image `ghcr.io/dan-petty/danielpetty.com/event-stream` for `linux/amd64`. Trivy scans each build. The job stops on a CRITICAL vulnerability that has a fix, and on a secret in the image. A pull request builds and scans the image, but it does not push it.
+The CI workflow builds the image `ghcr.io/dan-petty/danielpetty.com/event-stream` for `linux/amd64`. Trivy scans each build. The job stops on a CRITICAL vulnerability that has a fix, and on a secret in the image. A pull request, and a manual run on a branch other than `main`, build and scan the image with a token that cannot push it.
 
-A push to `main` that changes `services/event-stream/` or `.github/workflows/ci.yml` publishes the image with these tags:
+A push to `main` that changes `services/event-stream/` or `.github/workflows/ci.yml` publishes the image. A manual run on `main` also publishes it: on the **Actions** tab, select **CI Quality Gate** and then **Run workflow**. The published image has these tags:
 
 | Tag | Image |
 |---|---|

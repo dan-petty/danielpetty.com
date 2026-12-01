@@ -1,17 +1,37 @@
 name: CI Quality Gate
 
+# A pull request runs each check, and it builds and scans the image with a token that cannot push.
+# A push to main tests the service, and it publishes the image when the service or this workflow
+# changed. A manual run does each check, and on main it publishes the image. On a different branch it
+# gets the token of a pull request. The job CI gate gives one result for the workflow.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new push to a pull request cancels the older run of that pull request. Each push run and each
+# manual run has its own group: GitHub also cancels the pending run of a group, and a cancelled push
+# run loses its publish.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/dan-petty/danielpetty.com/event-stream
+
 jobs:
+  # A push to main skips this job, validate-docker-compose and test-gallery-page: the repository is
+  # private, so each job uses billed minutes. Each pull request run checks its head merged into the
+  # main of that time. main can move before the merge, and then the next run of a pull request is the
+  # first to check the new main.
   validate-k8s:
     name: Validate K8s
+    if: github.event_name != 'push'
     permissions:
       contents: read
     uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@7af43311163a85115014ed2cefa152470f5b1cce # v0.4.0
@@ -25,17 +45,21 @@ jobs:
 
   test-event-stream:
     name: Test & Lint Event Stream Service
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: services/event-stream
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          version: "0.13.10"
           enable-cache: true
 
       - name: Run Ruff Linter
@@ -46,10 +70,14 @@ jobs:
 
   validate-docker-compose:
     name: Validate Docker Compose Config
-    runs-on: ubuntu-latest
+    if: github.event_name != 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Copy example environment
         run: |
@@ -71,23 +99,95 @@ jobs:
 
   test-gallery-page:
     name: Test Gallery Page Logic
-    runs-on: ubuntu-latest
+    if: github.event_name != 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Run Node Tests
         run: make test-gallery-page
 
+  # A run that cannot publish builds and scans the image: a pull request, and a manual run on a
+  # branch other than main. Its token can only read, so it cannot push.
   image-event-stream:
-    name: Build & Publish Event Stream Image
+    name: Build Event Stream Image
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     needs: test-event-stream
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
     permissions:
       contents: read
-      packages: write
-    env:
-      IMAGE: ghcr.io/dan-petty/danielpetty.com/event-stream
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=main,enable={{is_default_branch}}
+            type=sha,format=short
+
+      # Load the image into Docker, so Trivy can scan it.
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/event-stream
+          platforms: linux/amd64
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      # Trivy applies the severity filter to secrets too, and it rates a
+      # private key HIGH. This step has no severity filter, so each secret
+      # stops the job. A secret scan needs no vulnerability database, so the
+      # step uses no database cache.
+      - name: Scan image for secrets
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
+          scanners: secret
+          exit-code: '1'
+          skip-setup-trivy: true
+          cache: 'false'
+
+  # A push to main and a manual run on main run this job, so only they get a token that can push. It
+  # builds the image, scans the image that it built and only then logs in and pushes. It pushes on a
+  # manual run, or on a push that changes the service or this workflow. Its build and scan steps are
+  # those of image-event-stream.
+  publish-event-stream:
+    name: Publish Event Stream Image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: test-event-stream
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # Push the image to ghcr.io.
     steps:
       # The full history holds the commit before the push, so the change
       # filter needs no fetch and the token does not stay in .git/config.
@@ -97,9 +197,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # A push publishes the image only when the service or this workflow
-      # changed. The filter runs on a push only, so a pull request needs no
-      # pull-requests permission.
+      # A manual run needs no filter, because it publishes each time.
       - name: Detect event-stream changes
         id: filter
         if: github.event_name == 'push'
@@ -144,10 +242,7 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
 
-      # Trivy applies the severity filter to secrets too, and it rates a
-      # private key HIGH. This step has no severity filter, so each secret
-      # stops the job. A secret scan needs no vulnerability database, so the
-      # step uses no database cache.
+      # The secret scan has no severity filter, as in image-event-stream.
       - name: Scan image for secrets
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -159,7 +254,7 @@ jobs:
           cache: 'false'
 
       - name: Log in to GHCR
-        if: github.ref == 'refs/heads/main' && steps.filter.outputs.event-stream == 'true'
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.event-stream == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -170,7 +265,7 @@ jobs:
       # this build adds them. It uses the layers of the first build from the
       # cache.
       - name: Push image
-        if: github.ref == 'refs/heads/main' && steps.filter.outputs.event-stream == 'true'
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.event-stream == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: services/event-stream
@@ -181,3 +276,29 @@ jobs:
           cache-from: type=gha
           provenance: mode=max
           sbom: true
+
+  # One result for the workflow, so a ruleset can require the one name CI gate. It runs after each
+  # other job, also after a failure, and it fails on a failed or cancelled job. A skipped job passes
+  # only when allowed-skips names it. Each job there has a filter on the event or the branch. The
+  # image jobs also skip when test-event-stream fails, and that failure fails the gate.
+  ci-gate:
+    name: CI gate
+    if: always()
+    needs:
+      - validate-k8s
+      - test-event-stream
+      - validate-docker-compose
+      - test-gallery-page
+      - image-event-stream
+      - publish-event-stream
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check the result of each job
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          allowed-skips: >-
+            validate-k8s, validate-docker-compose, test-gallery-page, image-event-stream,
+            publish-event-stream
+          jobs: ${{ toJSON(needs) }}
