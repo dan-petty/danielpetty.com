@@ -18,6 +18,8 @@ Kind: other.
   - Verification: `$ actionlint`
 - [x] 2.2 Add the job `CI gate`, which needs each other job
   - Verification: `$ actionlint`
+- [x] 2.3 Run `publish-event-stream` only on `main`, and give each other run the job `image-event-stream`
+  - Verification: `$ actionlint`
 
 ## 3. Declare the check and describe the workflow
 

@@ -9,10 +9,10 @@
 - Each job with steps has `timeout-minutes` and runs on `ubuntu-26.04`. Each checkout sets `persist-credentials: false`. `setup-uv` installs uv 0.13.10, the version that `services/event-stream/Dockerfile` copies.
 - The workflow also runs on `workflow_dispatch`.
 - A new push to a pull request cancels the older run of that pull request. Each push run and each manual run has its own concurrency group.
-- The job `image-event-stream` runs for a pull request only, with `contents: read`. It builds the image and scans it for vulnerabilities and secrets.
-- The new job `publish-event-stream` runs for each other event, with `packages: write`. It builds the image, runs both scans on that image, and only then logs in and pushes. It pushes when the ref is `main` and the run is manual or the change filter of a push is true. The image name and the tags `main` and `sha-<short>` do not change.
+- The job `image-event-stream` runs for a pull request and for a manual run on a branch other than `main`, with `contents: read`. It builds the image and scans it for vulnerabilities and secrets.
+- The new job `publish-event-stream` runs for a push and for a manual run on `main`, with `packages: write`. It builds the image, runs both scans on that image, and only then logs in and pushes. It pushes when the run is manual or the change filter of a push is true. The image name and the tags `main` and `sha-<short>` do not change.
 - A push does not run `validate-k8s`, `validate-docker-compose` or `test-gallery-page`.
-- The new job `CI gate` needs each other job. It fails when a job fails or is cancelled, and it accepts a skip of each job that has an event filter.
+- The new job `CI gate` needs each other job. It fails when a job fails or is cancelled, and it accepts a skip of each job that has a filter on the event or the branch.
 - Copier writes `CI gate` into the required checks of `github/repository.yaml`, and `README.md` describes the checks and the manual publish.
 - The change alters CI workflows, a settings file and a document. It sets `skip_specs: true`.
 - The change fits one pull request.
