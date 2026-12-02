@@ -214,6 +214,17 @@ spec:
               mountPath: /run
             - name: tmp
               mountPath: /tmp
+            # 05-templating.sh writes docker-pixelfed.conf into /shared/proxy/conf.d at each start,
+            # and Apache writes its main error log into /var/log/apache2.
+            - name: shared-proxy
+              mountPath: /shared/proxy/conf.d
+            - name: apache-log
+              mountPath: /var/log/apache2
+            # 10-storage.sh runs `php artisan storage:link`. The path of the link is a folder of the
+            # storage volume, so the command finds it, writes no link and exits 0.
+            - name: storage
+              mountPath: /var/www/public/storage
+              subPath: app/public
       volumes:
         - name: env-config
           configMap:
@@ -232,6 +243,10 @@ spec:
         - name: run
           emptyDir: {}
         - name: tmp
+          emptyDir: {}
+        - name: shared-proxy
+          emptyDir: {}
+        - name: apache-log
           emptyDir: {}
 ---
 apiVersion: apps/v1
