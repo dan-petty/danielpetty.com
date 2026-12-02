@@ -265,7 +265,7 @@ the 960 newest posts of an account at most. To show only one account, put its us
 The CronJob `pixelfed-tiler` runs each 5 minutes in the Pixelfed image (`k8s/pixelfed/gallery/tiler/tile.php`).
 It reads a photo below `storage/app/public/m` when the file is 2 minutes old, and writes a Deep Zoom pyramid and a
 preview into `storage/app/public/tiles`. Thus a new photo has its tiles after 7 minutes at most. Until then, the viewer
-shows the full file. The tiler also writes `accounts.json`, the list of the accounts that have files. The page reads it.
+shows the full file. The tiler also writes `accounts.json`, the list of the accounts that have files. The page reads it. It also writes `sizes.json`, with the width and the height of each photo under the path of the photo with no extension, so the page gives a tile its ratio before its preview loads. A tile with no entry has the ratio 3:2 until its preview loads.
 The tiler removes the tiles of a photo that Pixelfed deleted, and makes new tiles for a file that changed.
 
 - **Tiles**: JPEG with quality 90, in sRGB, with no metadata. They need about as much space as the photos:

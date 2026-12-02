@@ -89,6 +89,30 @@ export function galleryItems(statuses, base, username = "") {
   return items;
 }
 
+/**
+ * The aspect ratio of each photo that the size list of the tiler holds (../tiler/tile.php): a Map from
+ * the id of the item to its width divided by its height. The list is keyed by the path of the
+ * descriptor with no folder and no extension. A video, a photo that the list does not hold and a size
+ * that is not two positive whole numbers get no entry, so the tile keeps FIRST_RATIO until its
+ * preview loads.
+ */
+export function photoRatios(items, sizes) {
+  const ratios = new Map();
+  if (sizes === null || typeof sizes !== "object" || Array.isArray(sizes)) {
+    return ratios;
+  }
+  for (const item of items) {
+    const match = /^\/storage\/tiles\/(.+)\.dzi$/.exec(item.dzi ?? "");
+    const size = match === null ? undefined : sizes[match[1]];
+    const width = size?.width;
+    const height = size?.height;
+    if (Number.isInteger(width) && Number.isInteger(height) && width > 0 && height > 0) {
+      ratios.set(item.id, width / height);
+    }
+  }
+  return ratios;
+}
+
 /** Each tag with the number of items that have it. The most used tag comes first, then the name decides. */
 export function tagCounts(items) {
   const counts = new Map();

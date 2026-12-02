@@ -10,6 +10,7 @@ import {
   leaveFullscreen,
   mediaPaths,
   nextMaxId,
+  photoRatios,
   rowSize,
   scrollShift,
   sitePath,
@@ -336,4 +337,28 @@ test("scrollShift gives no scroll when no tile is in view or the tile is not in 
   assert.equal(scrollShift(BEFORE, after, -5000), 0);
   assert.equal(scrollShift(BEFORE, after.slice(0, 2), -300), 0);
   assert.equal(scrollShift([], after, -300), 0);
+});
+
+test("photoRatios gives the ratio of each photo that the size list holds", () => {
+  const portrait = galleryItems([status()], SITE);
+  const sizes = { "_v2/42/ab-cd/EfGh/name0123": { width: 2000, height: 3000 } };
+  const ratios = photoRatios(portrait, sizes);
+  assert.equal(ratios.get("100-0"), 2000 / 3000);
+  // The box of the tile has this ratio before any preview loads.
+  const { boxes } = justifiedRows([ratios.get("100-0")], 1000, { height: 200, gap: 10 });
+  assert.equal(Math.round((boxes[0].width / boxes[0].height) * 1000), Math.round((2000 / 3000) * 1000));
+});
+
+test("photoRatios gives no ratio for an empty list, a missing entry, a video or a size that is no size", () => {
+  const photo = galleryItems([status()], SITE);
+  const video = galleryItems([status({ id: "101", media_attachments: [{ type: "video", url: `${SITE}/storage/m/v.mp4`, preview_url: `${SITE}/storage/m/v.jpg` }] })], SITE);
+  const key = "_v2/42/ab-cd/EfGh/name0123";
+  assert.equal(photoRatios(photo, {}).size, 0);
+  assert.equal(photoRatios(photo, { other: { width: 10, height: 10 } }).size, 0);
+  assert.equal(photoRatios(video, { [video[0].original]: { width: 10, height: 10 } }).size, 0);
+  assert.equal(photoRatios(photo, { [key]: { width: 0, height: 10 } }).size, 0);
+  assert.equal(photoRatios(photo, { [key]: { width: 10, height: -1 } }).size, 0);
+  assert.equal(photoRatios(photo, { [key]: { width: "10", height: 10 } }).size, 0);
+  assert.equal(photoRatios(photo, null).size, 0);
+  assert.equal(photoRatios(photo, [1, 2]).size, 0);
 });

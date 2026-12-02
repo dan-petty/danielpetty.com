@@ -10,6 +10,7 @@ import {
   justifiedRows,
   leaveFullscreen,
   nextMaxId,
+  photoRatios,
   rowSize,
   scrollShift,
   sitePath,
@@ -18,6 +19,8 @@ import {
 
 // The tiler writes this list of the accounts that have files (../tiler/tile.php).
 const ACCOUNTS = "/storage/tiles/accounts.json";
+// The tiler also writes the size of each photo, so a tile has its final box before its preview loads.
+const SIZES = "/storage/tiles/sizes.json";
 // The largest page that Pixelfed gives, and the number of pages that the page reads for one account.
 const PAGE_SIZE = 24;
 const MAX_PAGES = 40;
@@ -35,6 +38,8 @@ const stage = byId("stage");
 const statuses = [];
 // The aspect ratio of each preview that loaded. A tile that the page makes again has its ratio at once.
 const ratios = new Map();
+// The size list of the tiler. It stays empty when the file is missing, and a tile then has the ratio 3:2.
+let sizes = {};
 let items = [];
 let shown = [];
 let filter = null;
@@ -66,7 +71,10 @@ function makeTile(item) {
   // The rows give each tile the aspect ratio of its preview. The page knows the ratio when the preview loads.
   image.addEventListener("load", () => {
     const ratio = image.naturalWidth / image.naturalHeight;
-    if (ratio !== ratios.get(item.id)) {
+    // The preview has whole pixels, so its ratio can differ a little from the ratio of the size list.
+    // That is no change of the box, and it asks for no second layout.
+    const known = ratios.get(item.id);
+    if (known === undefined || Math.abs(ratio - known) > 0.01) {
       ratios.set(item.id, ratio);
       requestLayout();
     }
@@ -134,6 +142,9 @@ function renderGrid() {
 /** Add the items of a new page of posts. The tiles that are there stay, with their focus. */
 function addItems(added) {
   const visible = added.filter(matches);
+  for (const [id, ratio] of photoRatios(visible, sizes)) {
+    ratios.set(id, ratio);
+  }
   shown.push(...visible);
   grid.append(...visible.map(makeTile));
   layout();
@@ -391,8 +402,13 @@ async function loadAccount(id) {
 
 async function load() {
   // The list changes when a new account uploads its first file, so the browser must ask for it each time.
-  const response = await fetch(ACCOUNTS, { cache: "no-cache", credentials: "omit" });
+  const [response, sizeResponse] = await Promise.all([
+    fetch(ACCOUNTS, { cache: "no-cache", credentials: "omit" }),
+    fetch(SIZES, { cache: "no-cache", credentials: "omit" }),
+  ]);
   const ids = response.ok ? accountIds(await response.json()) : [];
+  // A missing or damaged size list is no error: each tile keeps the ratio 3:2 until its preview loads.
+  sizes = sizeResponse.ok ? await sizeResponse.json().catch(() => ({})) : {};
   let failed = false;
   for (const id of ids) {
     try {
