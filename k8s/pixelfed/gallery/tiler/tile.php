@@ -352,8 +352,11 @@ foreach ($photos as $relative => $path) {
         continue;
     }
     if ($now - $changed < $settle || (is_file($marker) && $now - filemtime($marker) < $retry)) {
-        // The photo waits. The tiles of an earlier run keep their entry in the list.
-        $sizes[$relative] = $sizes[$relative] ?? descriptorSize($output . '.dzi');
+        // The photo waits. The tiles of an earlier run keep their entry in the list, but a marker says
+        // that the last run on the photo failed, and then the descriptor of the old tiles gives no size.
+        if (! is_file($marker)) {
+            $sizes[$relative] = $sizes[$relative] ?? descriptorSize($output . '.dzi');
+        }
         $waiting++;
 
         continue;
