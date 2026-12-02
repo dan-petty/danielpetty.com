@@ -195,6 +195,9 @@ The workload persists uploads and setup markers to PVC `pixelfed-storage` on `lo
 Database migrations only move forward.
 A downgrade after a migration requires a point-in-time restore (#34).
 Operators must keep an offline copy of `APP_KEY` from `danielpetty-com-pixelfed.pixelfed-app-key` in `danielpetty-com-secrets`.
+All four Pixelfed containers (web, horizon worker, scheduler and the setup Job) run with `readOnlyRootFilesystem: true`, so each write lands in a volume.
+The web container has `emptyDir` volumes at `/etc/apache2`, `/etc/php`, `/run`, `/tmp`, `/shared/proxy/conf.d` and `/var/log/apache2`, and the `app/public` folder of the storage volume at `/var/www/public/storage`.
+The init container `init-config` copies the base Apache and PHP configuration into the volumes at `/etc/apache2` and `/etc/php` and makes the folders below `/run`, because an empty volume hides the files that the image ships.
 
 ### Pixelfed Horizon Worker on the Cluster (`pixelfed-horizon`)
 The hosted deployment runs the Laravel Horizon queue worker via `gosu www-data php artisan horizon` with `replicas: 1`.
@@ -202,11 +205,14 @@ It processes background jobs such as the thumbnail of each upload.
 It keeps each photo and video as the owner uploads it (`PF_OPTIMIZE_IMAGES=false`).
 Its memory limit is 4Gi, because the thumbnail of one photo needs about 6 MiB for each megapixel.
 The worker mounts the shared `pixelfed-storage` volume at `/var/www/storage`.
+It mounts an `emptyDir` at `/tmp`, because its root file system is read-only.
 Liveness probes check process health using `gosu www-data php artisan horizon:status`.
 
 ### Pixelfed Scheduler on the Cluster (`pixelfed-scheduler`)
 The hosted deployment runs the Laravel scheduler via `gosu www-data php artisan schedule:work` with `replicas: 1` and strategy `Recreate`.
 It runs periodic background tasks and cron jobs as a singleton Deployment.
+It mounts an `emptyDir` at `/tmp`, because its root file system is read-only.
+The setup Job `pixelfed-setup` mounts `emptyDir` volumes at `/var/www/public`, where `php artisan storage:link` writes its link, and at `/tmp`.
 
 ### Gallery on the Cluster (`pixelfed-tiler`, `/gallery/`)
 The gallery is the Kustomize component `k8s/pixelfed/gallery`. It adds no Service.
@@ -274,8 +280,9 @@ This section records architectural exceptions approved for the hosted deployment
   Off-node replication and automated remote backups are deferred to issue #33.
   The ST5 exception records this single-node storage model until backup automation ships.
 
-- **SC1 (Pixelfed Root Entrypoint and Writable Filesystem)**:
+- **SC1 (Pixelfed Root Entrypoint)**:
   The Pixelfed image entrypoint starts as root to change file ownership and render templates into `/etc`.
+  The root file system of each Pixelfed container is read-only (`readOnlyRootFilesystem: true`), and every write lands in an `emptyDir` volume or in the storage volume.
   The container drops all capabilities except `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, and `SETUID`.
   Namespace `danielpetty-com-pixelfed` enforces Pod Security `baseline` to admit this workload.
 

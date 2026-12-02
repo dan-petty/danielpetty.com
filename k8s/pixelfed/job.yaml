@@ -10,7 +10,6 @@ metadata:
     argocd.argoproj.io/sync-wave: "3"
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     ignore-check.kube-linter.io/run-as-non-root: "Pixelfed upstream entrypoint starts as root to configure permissions and setup"
-    ignore-check.kube-linter.io/no-read-only-root-fs: "Pixelfed upstream entrypoint writes runtime configs"
     ignore-check.kube-linter.io/no-liveness-probe: "batch Job runs to completion"
     ignore-check.kube-linter.io/no-readiness-probe: "batch Job runs to completion"
 spec:
@@ -73,6 +72,7 @@ spec:
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             seccompProfile:
               type: RuntimeDefault
             capabilities:
@@ -178,6 +178,12 @@ spec:
               mountPath: /var/www/bootstrap/cache
             - name: storage
               mountPath: /var/www/storage
+            # storage:link writes its link below the web root, and PHP writes temporary files below
+            # /tmp, so the read-only root needs a volume at each of those paths.
+            - name: www-public
+              mountPath: /var/www/public
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: env-config
           configMap:
@@ -189,3 +195,7 @@ spec:
         - name: storage
           persistentVolumeClaim:
             claimName: pixelfed-storage
+        - name: www-public
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

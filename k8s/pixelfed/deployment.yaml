@@ -8,7 +8,6 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "4"
     ignore-check.kube-linter.io/run-as-non-root: "Pixelfed upstream entrypoint starts as root to configure permissions and Apache"
-    ignore-check.kube-linter.io/no-read-only-root-fs: "Pixelfed upstream entrypoint renders templates into /etc and writes runtime configs"
 spec:
   replicas: 1
   strategy:
@@ -69,12 +68,48 @@ spec:
               mountPath: /config
             - name: env-dir
               mountPath: /env-dir
+        # An emptyDir hides the files that the image ships, so this copy keeps the base Apache and
+        # PHP files that the templating of the entrypoint does not rewrite.
+        - name: init-config
+          image: ghcr.io/jippi/docker-pixelfed@sha256:da512d10931f13c9aa77eda133a84a08837ed042a844af09a3af6a4ce07ddeb0
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - cp -a /etc/apache2/. /config-dir/apache2/ && cp -a /etc/php/. /config-dir/php/ && mkdir -p /run-dir/apache2 /run-dir/lock/apache2 && chown www-data:www-data /run-dir/lock/apache2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          volumeMounts:
+            - name: etc-apache2
+              mountPath: /config-dir/apache2
+            - name: etc-php
+              mountPath: /config-dir/php
+            - name: run
+              mountPath: /run-dir
       containers:
         - name: pixelfed-web
           image: ghcr.io/jippi/docker-pixelfed@sha256:da512d10931f13c9aa77eda133a84a08837ed042a844af09a3af6a4ce07ddeb0
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             seccompProfile:
               type: RuntimeDefault
             capabilities:
@@ -169,6 +204,27 @@ spec:
               mountPath: /var/www/bootstrap/cache
             - name: storage
               mountPath: /var/www/storage
+            # The entrypoint renders the Apache and PHP templates into /etc and writes runtime files
+            # below /run and /tmp, so the read-only root needs a volume at each of those paths.
+            - name: etc-apache2
+              mountPath: /etc/apache2
+            - name: etc-php
+              mountPath: /etc/php
+            - name: run
+              mountPath: /run
+            - name: tmp
+              mountPath: /tmp
+            # 05-templating.sh writes docker-pixelfed.conf into /shared/proxy/conf.d at each start,
+            # and Apache writes its main error log into /var/log/apache2.
+            - name: shared-proxy
+              mountPath: /shared/proxy/conf.d
+            - name: apache-log
+              mountPath: /var/log/apache2
+            # 10-storage.sh runs `php artisan storage:link`. The path of the link is a folder of the
+            # storage volume, so the command finds it, writes no link and exits 0.
+            - name: storage
+              mountPath: /var/www/public/storage
+              subPath: app/public
       volumes:
         - name: env-config
           configMap:
@@ -180,6 +236,18 @@ spec:
         - name: storage
           persistentVolumeClaim:
             claimName: pixelfed-storage
+        - name: etc-apache2
+          emptyDir: {}
+        - name: etc-php
+          emptyDir: {}
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: shared-proxy
+          emptyDir: {}
+        - name: apache-log
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -191,7 +259,6 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "4"
     ignore-check.kube-linter.io/run-as-non-root: "Pixelfed upstream entrypoint starts as root to configure permissions"
-    ignore-check.kube-linter.io/no-read-only-root-fs: "Pixelfed upstream entrypoint renders templates into /etc and writes runtime configs"
     ignore-check.kube-linter.io/no-readiness-probe: "Horizon queue worker receives no ingress traffic"
 spec:
   replicas: 1
@@ -265,6 +332,7 @@ spec:
             - horizon
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             seccompProfile:
               type: RuntimeDefault
             capabilities:
@@ -343,6 +411,9 @@ spec:
               mountPath: /var/www/bootstrap/cache
             - name: storage
               mountPath: /var/www/storage
+            # PHP writes the temporary files of a job below /tmp.
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: env-config
           configMap:
@@ -354,6 +425,8 @@ spec:
         - name: storage
           persistentVolumeClaim:
             claimName: pixelfed-storage
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -365,7 +438,6 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "4"
     ignore-check.kube-linter.io/run-as-non-root: "Pixelfed upstream entrypoint starts as root to configure permissions"
-    ignore-check.kube-linter.io/no-read-only-root-fs: "Pixelfed upstream entrypoint renders templates into /etc and writes runtime configs"
     ignore-check.kube-linter.io/no-rolling-update-strategy: "Singleton scheduler must use Recreate strategy to prevent duplicate schedule runners"
     ignore-check.kube-linter.io/no-liveness-probe: "Foreground scheduler process has no status endpoint"
     ignore-check.kube-linter.io/no-readiness-probe: "Scheduler receives no ingress traffic"
@@ -438,6 +510,7 @@ spec:
             - schedule:work
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             seccompProfile:
               type: RuntimeDefault
             capabilities:
@@ -503,6 +576,9 @@ spec:
               mountPath: /var/www/bootstrap/cache
             - name: storage
               mountPath: /var/www/storage
+            # PHP writes the temporary files of a scheduled command below /tmp.
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: env-config
           configMap:
@@ -514,3 +590,5 @@ spec:
         - name: storage
           persistentVolumeClaim:
             claimName: pixelfed-storage
+        - name: tmp
+          emptyDir: {}
