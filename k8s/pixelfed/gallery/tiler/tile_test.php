@@ -62,6 +62,22 @@ function imageSize(string $file): string
     return $size[0] . ' x ' . $size[1];
 }
 
+/** The size list that the tiler writes, or an empty list when the file does not exist. */
+function sizeList(string $file): array
+{
+    $sizes = json_decode((string) @file_get_contents($file), true);
+
+    return is_array($sizes) ? $sizes : [];
+}
+
+/** One entry of the size list as "3000 x 2000", and "0 x 0" when the list has no entry. */
+function listedSize(array $sizes, string $relative): string
+{
+    $size = is_array($sizes[$relative] ?? null) ? $sizes[$relative] : [];
+
+    return ($size['width'] ?? 0) . ' x ' . ($size['height'] ?? 0);
+}
+
 /** A photo with a color ramp, so that each tile has content. */
 function ramp(int $width, int $height): Vips\Image
 {
@@ -147,6 +163,25 @@ check(! is_dir("$root/work") || count(scandir("$root/work")) === 2, 'the work fo
 check(count(glob("$target/.[!.]*")) === 0, 'the work is not below the folder that the web server shows');
 check(json_decode((string) @file_get_contents("$target/accounts.json"), true) === ['accounts' => ['1', '2']], 'accounts.json lists the accounts that have files: ' . @file_get_contents("$target/accounts.json"));
 
+// The size list gives each tiled photo the size of its descriptor, and no entry to a failure.
+$first = sizeList("$target/sizes.json");
+$listed = true;
+foreach (["$folder/photo", "$folder/side", "$folder/alpha", "$folder/UPPER", 'top', '_v2/2/ef/gh/solo'] as $relative) {
+    $listed = $listed && array_key_exists($relative, $first);
+}
+check($listed, 'each photo that gets tiles is in the size list: ' . json_encode($first));
+check(listedSize($first, "$folder/photo") === '3000 x 2000', 'the size of the photo is 3000 x 2000: ' . listedSize($first, "$folder/photo"));
+check(listedSize($first, "$folder/side") === '2000 x 3000', 'the size of the photo on its side is 2000 x 3000: ' . listedSize($first, "$folder/side"));
+check(listedSize($first, "$folder/alpha") === '1000 x 700' && listedSize($first, 'top') === '900 x 600' && listedSize($first, '_v2/2/ef/gh/solo') === '900 x 600', 'each other photo has its size: ' . json_encode($first));
+$agree = true;
+foreach (array_keys($first) as $relative) {
+    $agree = $agree && listedSize($first, $relative) === implode(' x ', dziSize("$target/$relative.dzi"));
+}
+check($agree, 'each entry of sizes.json has the size of the descriptor of its photo');
+check(! array_key_exists("$folder/aaa-damaged", $first), 'a photo with damaged pixel data has no size entry');
+check(! array_key_exists("$folder/broken", $first), 'a file that is not a photo has no size entry');
+check(! array_key_exists("$folder/photo_thumb", $first) && ! array_key_exists("$folder/clip", $first), 'the thumbnail of Pixelfed and the video have no size entry');
+
 // Second run: nothing new, and no new try for a file that failed.
 $before = filemtime("$target/$folder/photo.dzi");
 sleep(1);
@@ -154,6 +189,14 @@ sleep(1);
 clearstatcache();
 check($code === 0, "a run with no new failure ends with exit 0: $output");
 check(filemtime("$target/$folder/photo.dzi") === $before && str_contains($output, 'tiled 0'), 'the second run makes no tiles again');
+$sizes = sizeList("$target/sizes.json");
+check($sizes === $first, 'the size list keeps each entry when the run tiles nothing: ' . json_encode($sizes));
+
+// A tiles folder of a run before the size list has no sizes.json: the descriptors give the sizes.
+unlink("$target/sizes.json");
+[$code, $output] = tile($root);
+$sizes = sizeList("$target/sizes.json");
+check($code === 0 && $sizes === $first, 'a run with no size list reads the descriptors: ' . json_encode($sizes));
 
 // After the wait time, the tiler tries a file that failed again.
 [$code, $output] = tile($root, ['TILER_RETRY_SECONDS' => '0']);
@@ -165,6 +208,14 @@ ramp(900, 600)->writeToFile("$source/$folder/fresh.jpg", ['Q' => 90]);
 check(! is_file("$target/$folder/fresh.dzi") && ! is_file("$target/$folder/fresh.failed"), 'a file that is too new waits');
 [$code, $output] = tile($root);
 check(is_file("$target/$folder/fresh.dzi"), 'the file gets tiles when it is old enough');
+check(listedSize(sizeList("$target/sizes.json"), "$folder/fresh") === '900 x 600', 'the new file is in the size list');
+
+// A photo that had tiles and then fails leaves the size list.
+touch("$target/$folder/fresh.dzi", time() - 100);
+file_put_contents("$source/$folder/fresh.jpg", 'this is not a JPEG file');
+clearstatcache();
+[$code, $output] = tile($root);
+check($code === 1 && ! array_key_exists("$folder/fresh", sizeList("$target/sizes.json")), 'a photo that fails after its tiles has no size entry: ' . json_encode(sizeList("$target/sizes.json")));
 
 // A file that changed after its tiles gets new tiles.
 touch("$target/$folder/side.dzi", time() - 100);
@@ -185,6 +236,17 @@ check(! is_file("$target/$folder/broken.failed"), 'the marker of a deleted file 
 check(! is_dir("$target/_v2/2"), 'a folder with no content is removed');
 check(is_file("$target/$folder/side.dzi") && is_dir("$target/$folder/side_files"), 'the output of the other photos stays');
 check(json_decode((string) @file_get_contents("$target/accounts.json"), true) === ['accounts' => ['1']], 'an account with no file is not in accounts.json: ' . @file_get_contents("$target/accounts.json"));
+
+// The size list follows the photos: the entry of a deleted photo goes, and the others stay.
+$sizes = sizeList("$target/sizes.json");
+$expected = $first;
+unset($expected["$folder/photo"], $expected['_v2/2/ef/gh/solo']);
+$expected["$folder/side"] = ['width' => 1000, 'height' => 500];
+ksort($expected);
+check(! array_key_exists("$folder/photo", $sizes), 'the size entry of a deleted photo is removed');
+check(! array_key_exists('_v2/2/ef/gh/solo', $sizes), 'the size entry of a photo of a deleted account is removed');
+check(! array_key_exists("$folder/fresh", $sizes), 'the size entry of a photo that failed is not in the list');
+check($sizes === $expected, 'the size entry of each photo that remains stays: ' . json_encode($sizes));
 
 // No uploads yet: the source folder does not exist.
 [$code, $output] = tile($root, ['TILER_SOURCE' => $root . '/none', 'TILER_TARGET' => $root . '/public/tiles-none']);

@@ -213,7 +213,7 @@ The gallery is the Kustomize component `k8s/pixelfed/gallery`. It adds no Servic
 The CronJob `pixelfed-tiler` runs `tile.php` in the Pixelfed image each 5 minutes, as user `www-data` with a read-only root file system.
 libvips writes a Deep Zoom pyramid and a preview of each photo into `storage/app/public/tiles` on the volume `pixelfed-storage`.
 The work of one photo is in `storage/app/tiler-work`, which the web server does not show, and moves to the tiles folder when it is complete.
-The tiler also writes `accounts.json`: Pixelfed stores the files of an account below `m/_v2/<account id>`, and the list holds these ids.
+The tiler also writes `accounts.json`: Pixelfed stores the files of an account below `m/_v2/<account id>`, and the list holds these ids. It writes `sizes.json` beside it: the width and the height of each photo under the path of its descriptor with no folder and no extension. The page reads the list before the previews load, so a tile has its final box at its first layout. A tile with no entry has the ratio 3:2.
 The web container mounts the ConfigMap `pixelfed-gallery-site` at `/var/www/public/gallery`, and Apache serves it at `/gallery/`.
 The page reads `accounts.json` and then the public posts of each account from the Pixelfed API of the same host
 (`/api/pixelfed/v1/accounts/<id>/statuses`). It shows the tiles with OpenSeadragon.

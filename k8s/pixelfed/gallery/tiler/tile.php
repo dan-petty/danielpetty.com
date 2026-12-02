@@ -18,6 +18,9 @@
 //   <name>.failed        a marker, while the work on the photo runs and after it failed
 // It writes <TILER_TARGET>/accounts.json, the list of the accounts that have files. The page reads
 // the posts of these accounts. It removes the output of a photo that Pixelfed deleted.
+// It writes <TILER_TARGET>/sizes.json beside that list: the width and the height of each tiled photo
+// under the relative path of the photo with no extension. The page gives a tile that ratio before
+// its preview loads, and a tile with no entry keeps the ratio 3:2.
 
 declare(strict_types=1);
 
@@ -119,6 +122,51 @@ function load(string $path): Vips\Image
     }
 
     return $image->colourspace('srgb');
+}
+
+/**
+ * The size list that a run before wrote: relative path with no extension => width and height.
+ * An entry that is not two positive numbers is not a size, and the page gives it no ratio.
+ *
+ * @return array<string, array{width: int, height: int}>
+ */
+function sizeList(string $file): array
+{
+    $sizes = json_decode((string) @file_get_contents($file), true);
+    if (! is_array($sizes)) {
+        return [];
+    }
+    foreach ($sizes as $relative => $size) {
+        if (! is_array($size) || ! is_int($size['width'] ?? null) || ! is_int($size['height'] ?? null)
+            || $size['width'] < 1 || $size['height'] < 1) {
+            unset($sizes[$relative]);
+        }
+    }
+
+    return $sizes;
+}
+
+/**
+ * The width and the height that the Deep Zoom descriptor of a photo holds, or null when the file
+ * does not exist or holds no size. The descriptor records the size of the upright photo.
+ *
+ * @return array{width: int, height: int}|null
+ */
+function descriptorSize(string $file): ?array
+{
+    $xml = is_file($file) ? @simplexml_load_file($file) : false;
+    if ($xml === false) {
+        return null;
+    }
+    // The descriptor holds a default namespace, and xpath finds its element in any namespace.
+    $nodes = $xml->xpath('//*[local-name()="Size"]');
+    if ($nodes === false || $nodes === []) {
+        return null;
+    }
+    $width = (int) $nodes[0]['Width'];
+    $height = (int) $nodes[0]['Height'];
+
+    return $width > 0 && $height > 0 ? ['width' => $width, 'height' => $height] : null;
 }
 
 /** Remove a folder and its content. */
@@ -288,6 +336,7 @@ if (! is_dir($target)) {
 }
 
 $photos = photos($source);
+$sizes = sizeList($target . '/sizes.json');
 $now = time();
 $tiled = 0;
 $failed = 0;
@@ -297,9 +346,17 @@ foreach ($photos as $relative => $path) {
     $marker = $output . '.failed';
     $changed = filemtime($path);
     if (is_file($output . '.dzi') && filemtime($output . '.dzi') >= $changed) {
+        // The tiles are current. A run before the size list made them, so their descriptor answers.
+        $sizes[$relative] = $sizes[$relative] ?? descriptorSize($output . '.dzi');
+
         continue;
     }
     if ($now - $changed < $settle || (is_file($marker) && $now - filemtime($marker) < $retry)) {
+        // The photo waits. The tiles of an earlier run keep their entry in the list, but a marker says
+        // that the last run on the photo failed, and then the descriptor of the old tiles gives no size.
+        if (! is_file($marker)) {
+            $sizes[$relative] = $sizes[$relative] ?? descriptorSize($output . '.dzi');
+        }
         $waiting++;
 
         continue;
@@ -311,21 +368,31 @@ foreach ($photos as $relative => $path) {
     // limit, the marker stays, and the next runs go on to the other photos.
     file_put_contents($marker, MARKER_TEXT);
     try {
-        tile(load($path), $path, $work, $output);
+        $image = load($path);
+        tile($image, $path, $work, $output);
     } catch (Exception $error) {
         // The file is damaged, or the volume is full. The other photos must get their tiles.
+        // A photo with no tiles has no size, so the page gives its tile the ratio 3:2.
+        unset($sizes[$relative]);
         fwrite(STDERR, "no tiles for $relative: " . strtok(trim($error->getMessage()), "\n") . "\n");
         $failed++;
 
         continue;
     }
+    // The image is upright, so its size is the size that the descriptor of the photo records.
+    $sizes[$relative] = ['width' => (int) $image->get('width'), 'height' => (int) $image->get('height')];
     unlink($marker);
     echo "tiled $relative\n";
     $tiled++;
 }
 removeTree($work);
 $removed = removeOrphans($target, $photos);
+// The list follows the photos: the entry of a photo that failed or that the source folder no longer
+// holds goes, and the entry of each other photo stays.
+$sizes = array_filter(array_intersect_key($sizes, $photos), 'is_array');
+ksort($sizes);
 publish($target . '/accounts.json', json_encode(['accounts' => accounts($source)]) . "\n", $work);
+publish($target . '/sizes.json', json_encode((object) $sizes, JSON_UNESCAPED_SLASHES) . "\n", $work);
 removeTree($work);
 
 printf("tiled %d, failed %d, waiting %d, removed %d, photos %d\n", $tiled, $failed, $waiting, $removed, count($photos));
