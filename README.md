@@ -95,7 +95,7 @@ patches:
 The cluster makes `NOTE_API_KEY`, the Pixelfed `APP_KEY` and the Pixelfed Valkey password one time.
 Each value stays in the store namespace `danielpetty-com-secrets` and does not change.
 
-A person types one value before the first sync, one time for each cluster: the Secret
+A person types one value before the first sync, one time for each cluster, because no agent may see a token value: the Secret
 `danielpetty-com.event-stream-typed` with the key `GITHUB_TOKEN`. The sync waits until it exists. An
 empty value is valid. Run this command, type or paste the token (or nothing), and press Enter. The value stays out of the
 shell history:
@@ -298,7 +298,7 @@ Run the tests with `make test-gallery-page` and `make test-gallery-tiler`.
   - Web and worker pods share one ReadWriteOnce volume `pixelfed-storage` on one node.
 
 #### Live-host OAuth Client Migration
-Run these steps one time on the live host after the merge. Each command runs in the pod of `deploy/pixelfed-web`:
+After the merge, an agent runs these steps one time on the live host, with at most 1 retry for each command. Each command runs in the pod of `deploy/pixelfed-web`. A second agent compares the output of the last step with this section and posts one comment; when the check fails, the first agent stops and comments the evidence:
 
 ```bash
 # Move the client sequence with the statement of the Job.
@@ -319,13 +319,13 @@ moves each new personal access key to the new client.
 Client 2 stays active, and each key that exists now keeps working. Do not revoke client 2: a revocation stops each key
 that client 2 issued.
 
-Last, the owner makes one key in Settings > Applications and reads the client of the newest key of the account:
+Last, the agent makes one test key of the account and reads the client of that key in the same command. The command prints the client id and no part of the key, and it revokes the key at once:
 
 ```bash
-kubectl -n danielpetty-com-pixelfed exec deploy/pixelfed-web -- gosu www-data php artisan tinker --execute='echo DB::table("oauth_access_tokens")->where("user_id", 1)->orderByDesc("created_at")->value("client_id");'
+kubectl -n danielpetty-com-pixelfed exec deploy/pixelfed-web -- gosu www-data php artisan tinker --execute='$result = App\Models\User::find(1)->createToken("client-check"); echo $result->token->client_id; $result->token->revoke();'
 ```
 
-The output is at least 100000. Delete that key after the check when no tool needs it.
+The output is at least 100000. The test key is revoked, so no key stays after the check.
 
 ---
 

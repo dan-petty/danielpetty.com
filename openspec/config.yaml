@@ -2,8 +2,10 @@
 # roadmap item as an OpenSpec change in openspec/changes/<issue>-<slug>/. The stage job of devops-cli
 # writes each change with the context and the rules of this file, and `devops pr create` asks each
 # pull request body for its lines `Closes` and `Change:`. The template of dan-petty/github-workflows
-# gives the rules of the jobs of devops-cli, and no fact of this repository: a person writes the
-# first line of context.
+# gives the rules of the jobs of devops-cli, and no fact of this repository: an agent writes the
+# first line of context from README.md, in at most 300 characters. A second agent compares the line
+# with README.md in one comment; after 2 failed retries the first agent stops and comments the
+# evidence.
 schema: spec-driven
 
 context: |
@@ -57,9 +59,15 @@ rules:
       that starts with `Verification:` and holds the command in one code span, with `$ ` before the command
       (the implement step runs only the code spans that start with `$ `). Every other group (documents,
       manifests, workflows, a deletion or a refactor that keeps behavior, test-only edits, data) has no test:
-      it gives a verification command that can run again, or the steps of a repeatable manual check.
+      it gives a verification command that can run again, or the steps of a repeatable check that an agent runs.
     - >-
       Delete obsolete code and its tests in the group that replaces them.
     - >-
       Work the item will not do is a plain bullet, with no checkbox, naming its follow-up issue under
-      "## Workflow follow-up". A check only a person can run is a plain bullet starting "Pending a person:".
+      "## Workflow follow-up". An agent runs each check that a command can do, also of a repository setting
+      or a homelab node, as a task with a verification command; after 2 failed retries it stops and comments
+      the evidence. A second agent compares the result with the acceptance criteria in one comment, and a
+      step that cannot be undone also gets a comparison of 2 options against a named best-practice source
+      before it runs. Only a check that needs work on hardware, a secret value that an agent would see, the
+      login of a person at a provider, or a merge that AGENTS.md gives to a person is a plain bullet starting
+      "Pending a person:" that names this reason.
