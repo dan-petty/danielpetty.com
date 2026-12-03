@@ -13,7 +13,7 @@
 
 ## Impact
 
-- The branch `renovate/pin-dependencies` has no update to hold, so Renovate drops it. The Dependency Dashboard #24 stays open: Renovate owns it, so no pull request closes it.
+- The branch `renovate/pin-dependencies` has no update to hold, so Renovate drops it. The merge closes the Dependency Dashboard #24. Renovate owns it and opens a new dashboard issue at its next run.
 - A new image in `docker-compose.yml` gets no automatic digest pin from the managers `docker-compose` and `devcontainer`, because the preset does not list them. Each such image carries its digest today.
 
 ## Feasibility
