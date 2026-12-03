@@ -355,7 +355,9 @@ A push to `main` skips the K8s, Docker Compose and gallery page checks. A branch
 
 The CI workflow builds the image `ghcr.io/dan-petty/danielpetty.com/event-stream` for `linux/amd64`. Trivy scans each build. The job stops on a CRITICAL vulnerability that has a fix, and on a secret in the image. A pull request, and a manual run on a branch other than `main`, build and scan the image with a token that cannot push it.
 
-A push to `main` that changes `services/event-stream/` or `.github/workflows/ci.yml` publishes the image. A manual run on `main` also publishes it: on the **Actions** tab, select **CI Quality Gate** and then **Run workflow**. The published image has these tags:
+A push to `main` that changes `services/event-stream/` or `.github/workflows/ci.yml` publishes the image. A manual run on `main` also publishes it: on the **Actions** tab, select **CI Quality Gate** and then **Run workflow**. A push with no such change skips the publish and promote jobs.
+
+Each publish run pushes the tag `sha-<short>`, the build of its commit. The job `promote-event-stream` then copies the newest `sha-<short>` image to the tag `main`. One promote runs at a time, so the tag `main` names the image of the newest commit that changes the service or `.github/workflows/ci.yml`. A newer push can cancel a promote that waits to run. That push run then shows a failed `CI gate`, and the tag `main` stays correct: the promote that runs reads the newest service commit of `main` again.
 
 | Tag | Image |
 |---|---|

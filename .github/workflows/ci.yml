@@ -3,7 +3,9 @@ name: CI Quality Gate
 # A pull request runs each check, and it builds and scans the image with a token that cannot push.
 # A push to main tests the service, and it publishes the image when the service or this workflow
 # changed. A manual run does each check, and on main it publishes the image. On a different branch it
-# gets the token of a pull request. The job CI gate gives one result for the workflow.
+# gets the token of a pull request. Each publish pushes the tag sha-<short>, and one promote job at a
+# time sets the tag main to the newest service commit of main. The job CI gate gives one result for
+# the workflow.
 on:
   push:
     branches: [main]
@@ -175,22 +177,19 @@ jobs:
           skip-setup-trivy: true
           cache: 'false'
 
-  # A push to main and a manual run on main run this job, so only they get a token that can push. It
-  # builds the image, scans the image that it built and only then logs in and pushes. It pushes on a
-  # manual run, or on a push that changes the service or this workflow. Its build and scan steps are
-  # those of image-event-stream.
-  publish-event-stream:
-    name: Publish Event Stream Image
+  # A push to main runs this job before the publish and promote jobs. It checks the changed paths and
+  # sets the output publish, so a push that changes no service skips both jobs and never cancels a
+  # pending publish or promote. A pull request, and a manual run on another branch, skip this job.
+  detect-event-stream:
+    name: Detect Event Stream Changes
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: test-event-stream
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions:
       contents: read
-      packages: write # Push the image to ghcr.io.
+    outputs:
+      publish: ${{ steps.decide.outputs.publish }}
     steps:
-      # The full history holds the commit before the push, so the change
-      # filter needs no fetch and the token does not stay in .git/config.
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -208,6 +207,37 @@ jobs:
               - 'services/event-stream/**'
               - '.github/workflows/ci.yml'
 
+      - name: Decide the publish
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          CHANGED: ${{ steps.filter.outputs.event-stream }}
+        run: |
+          if [ "${EVENT}" = 'workflow_dispatch' ] || [ "${CHANGED}" = 'true' ]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  # A push to main and a manual run on main run this job when detect-event-stream sets publish, so only
+  # they get a token that can push. It builds the image, scans the image that it built and only then
+  # logs in and pushes the tag sha-<short>. It pushes no other tag: the job promote-event-stream sets
+  # the tag main. Its build and scan steps are those of image-event-stream.
+  publish-event-stream:
+    name: Publish Event Stream Image
+    if: needs.detect-event-stream.outputs.publish == 'true'
+    needs: [test-event-stream, detect-event-stream]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # Push the image to ghcr.io.
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -217,7 +247,6 @@ jobs:
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=raw,value=main,enable={{is_default_branch}}
             type=sha,format=short
 
       # Load the image into Docker, so Trivy scans it before a tag moves.
@@ -254,7 +283,6 @@ jobs:
           cache: 'false'
 
       - name: Log in to GHCR
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.event-stream == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -265,7 +293,6 @@ jobs:
       # this build adds them. It uses the layers of the first build from the
       # cache.
       - name: Push image
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.event-stream == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: services/event-stream
@@ -277,10 +304,72 @@ jobs:
           provenance: mode=max
           sbom: true
 
+  # The tag main names the newest image. One promote runs at a time, so two runs never move the tag
+  # together. The job reads the newest commit of main that changes the service or this workflow, and
+  # it copies the sha-<short> image of that commit to the tag main. A promote that replaces a pending
+  # promote therefore still sets the tag to the newest image. A push that changes no service skips this
+  # job and never cancels a pending promote.
+  promote-event-stream:
+    name: Promote Event Stream Image
+    if: needs.detect-event-stream.outputs.publish == 'true'
+    needs: [publish-event-stream, detect-event-stream]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write # Copy the image to the tag main in ghcr.io.
+    concurrency:
+      group: ${{ github.workflow }}-promote-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      # The head of main at run time, not the commit of the run: a later push moves the tag main to
+      # its own image, and this job promotes the newest service commit that exists then.
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Find the newest image
+        id: newest
+        env:
+          IMAGE: ${{ env.IMAGE }}
+          SHA: ${{ github.sha }}
+        run: |
+          NEWEST="$(git log -1 --format=%H -- services/event-stream .github/workflows/ci.yml)"
+          if docker buildx imagetools inspect "${IMAGE}:sha-${NEWEST:0:7}" >/dev/null 2>&1; then
+            echo "promote=true" >> "$GITHUB_OUTPUT"
+            echo "newest=${NEWEST:0:7}" >> "$GITHUB_OUTPUT"
+          elif [ "${NEWEST}" = "${SHA}" ]; then
+            echo "The image of the run commit ${SHA} is missing." >&2
+            exit 1
+          else
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Promote the newest image
+        if: steps.newest.outputs.promote == 'true'
+        env:
+          IMAGE: ${{ env.IMAGE }}
+          NEWEST: ${{ steps.newest.outputs.newest }}
+        run: docker buildx imagetools create --tag "${IMAGE}:main" "${IMAGE}:sha-${NEWEST}"
+
   # One result for the workflow, so a ruleset can require the one name CI gate. It runs after each
   # other job, also after a failure, and it fails on a failed or cancelled job. A skipped job passes
   # only when allowed-skips names it. Each job there has a filter on the event or the branch. The
-  # image jobs also skip when test-event-stream fails, and that failure fails the gate.
+  # image jobs also skip when test-event-stream fails, and that failure fails the gate. A newer push
+  # can cancel a pending promote, and that cancelled job fails the gate while the tag main stays right.
   ci-gate:
     name: CI gate
     if: always()
@@ -290,7 +379,9 @@ jobs:
       - validate-docker-compose
       - test-gallery-page
       - image-event-stream
+      - detect-event-stream
       - publish-event-stream
+      - promote-event-stream
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
@@ -300,5 +391,5 @@ jobs:
         with:
           allowed-skips: >-
             validate-k8s, validate-docker-compose, test-gallery-page, image-event-stream,
-            publish-event-stream
+            detect-event-stream, publish-event-stream, promote-event-stream
           jobs: ${{ toJSON(needs) }}
