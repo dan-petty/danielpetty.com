@@ -5,7 +5,6 @@
     "github>dan-petty/infra//renovate/base",
     "github>dan-petty/infra//renovate/k8s"
   ],
-  "pinDigests": true,
   "packageRules": [
     {
       "matchPackageNames": [
