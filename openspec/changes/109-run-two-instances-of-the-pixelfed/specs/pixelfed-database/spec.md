@@ -26,7 +26,7 @@ The `pixelfed-db` NetworkPolicy SHALL list `Ingress` and `Egress` in `policyType
 - **THEN** The live policy lists `Ingress` and `Egress` in `policyTypes` and holds both rules on TCP `5432` and TCP `8000`, and the Cluster reports `2` ready instances
 
 ### Requirement: A switchover keeps Pixelfed up
-An agent MUST run a controlled switchover of `pixelfed-db` after the merge, at most 2 attempts, and a second agent MUST compare the result with the scenario in one comment. The host MUST keep answering while the primary moves to the replica.
+An agent MUST run a controlled switchover of `pixelfed-db` after the merge, with at most 1 retry, and a second agent in a separate session MUST compare the result with the scenario in one comment. The host MUST keep answering while the primary moves to the replica.
 
 #### Scenario: Switchover of the primary
 - **WHEN** An agent runs `kubectl cnpg switchover pixelfed-db -n danielpetty-com-pixelfed` and then `curl -s -o /dev/null -w '%{http_code}' https://pixelfed-danielpetty-com.example.com/api/service/health-check`
