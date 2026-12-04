@@ -2,13 +2,12 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: event-stream
+  annotations:
+    ignore-check.kube-linter.io/no-rolling-update-strategy: "The ReadWriteOnce volume allows one pod, so the update must stop the old pod first"
 spec:
   replicas: 1
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxSurge: 1
-      maxUnavailable: 0
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: event-stream
