@@ -298,7 +298,7 @@ Run the tests with `make test-gallery-page` and `make test-gallery-tiler`.
   - Web and worker pods share one ReadWriteOnce volume `pixelfed-storage` on one node.
 
 #### Live-host OAuth Client Migration
-After the merge, an agent runs these steps one time on the live host, with at most 1 retry for each command. Each command runs in the pod of `deploy/pixelfed-web`. A second agent compares the output of the last step with this section and posts one comment; when the check fails, the first agent stops and comments the evidence:
+After the merge, an agent runs these steps one time on the live host, with at most 1 retry for each command. Each command runs in the pod of `deploy/pixelfed-web`. A second agent in a separate session compares the output of the last step with this section and posts one comment; when the check fails, the first agent stops and comments the evidence:
 
 ```bash
 # Move the client sequence with the statement of the Job.
@@ -326,6 +326,20 @@ kubectl -n danielpetty-com-pixelfed exec deploy/pixelfed-web -- gosu www-data ph
 ```
 
 The output is at least 100000. The test key is revoked, so no key stays after the check.
+
+Then the agent proves that the revoke ran. This command prints only the count of keys with the name `client-check` that are not revoked:
+
+```bash
+kubectl -n danielpetty-com-pixelfed exec deploy/pixelfed-web -- gosu www-data php artisan tinker --execute='echo DB::table("oauth_access_tokens")->where("name", "client-check")->where("revoked", false)->count();'
+```
+
+The output is 0. When it prints another number, the agent runs the revoke one more time with this command, then runs the count command again:
+
+```bash
+kubectl -n danielpetty-com-pixelfed exec deploy/pixelfed-web -- gosu www-data php artisan tinker --execute='DB::table("oauth_access_tokens")->where("name", "client-check")->update(["revoked" => true]);'
+```
+
+When the second count is not 0, the agent stops, files the item with `devops roadmap intake` and comments the two counts on it. The agent makes no third revoke.
 
 ---
 
