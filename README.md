@@ -92,7 +92,7 @@ patches:
 ```
 
 ### Secrets
-The cluster makes `NOTE_API_KEY`, the Pixelfed `APP_KEY` and the Pixelfed Valkey password one time.
+The cluster makes `NOTE_API_KEY`, the Pixelfed `APP_KEY`, the Pixelfed Valkey password and the restic password of the media backup one time.
 Each value stays in the store namespace `danielpetty-com-secrets` and does not change.
 
 A person types one value before the first sync, one time for each cluster, because no agent may see a token value: the Secret
@@ -282,8 +282,8 @@ The tiler removes the tiles of a photo that Pixelfed deleted, and makes new tile
 Run the tests with `make test-gallery-page` and `make test-gallery-tiler`.
 
 ### 4. Operational Considerations
-- **Offline APP_KEY**: Keep an offline copy of `APP_KEY` from Secret `danielpetty-com-pixelfed.pixelfed-app-key` in `danielpetty-com-secrets`. A future restore requires this key (#34).
-- **Database Migrations**: Schema migrations only move forward. A downgrade after a migration requires a point-in-time restore (#34).
+- **Offline APP_KEY**: Keep an offline copy of `APP_KEY` from Secret `danielpetty-com-pixelfed.pixelfed-app-key` in `danielpetty-com-secrets`. A restore requires this key ("Backup and Restore").
+- **Database Migrations**: Schema migrations only move forward. A downgrade after a migration requires a point-in-time restore ("Backup and Restore").
 - **Updates**: Renovate updates the image of Pixelfed. The update check of the admin page cannot reach its server, because the pods
   have no public egress. Thus its warning is off (`INSTANCE_SOFTWARE_UPDATE_DISABLE_FAILED_WARNING`), and the page always shows the
   version as the latest.
@@ -340,6 +340,88 @@ kubectl -n danielpetty-com-pixelfed exec deploy/pixelfed-web -- gosu www-data ph
 ```
 
 When the second count is not 0, the agent stops, files the item with `devops roadmap intake` and comments the two counts on it. The agent makes no third revoke.
+
+### 5. Backup and Restore
+
+The database and the media volume go to the bucket `backups-danielpetty-com-pixelfed` of the object store of the cluster, with the key pair of Secret `object-store-backup`. `k8s/pixelfed/backup.yaml` holds both backups.
+
+| Data | Tool | When (UTC) | Kept |
+| :--- | :--- | :--- | :--- |
+| Database `pixelfed-db` | Barman Cloud plugin of CloudNativePG: the WAL goes to the store at once, and `ScheduledBackup` `pixelfed-db-daily` takes a base backup | Each day at 02:30 | 30 days (`retentionPolicy` of `ObjectStore` `pixelfed-db-store`) |
+| Media claim `pixelfed-storage` | K8up (restic): `Schedule` `pixelfed-storage` | Backup each day at 03:00, prune each Sunday at 05:00, check each Sunday at 06:00 | The last snapshot of each of 7 days and of each of 4 weeks |
+
+The Valkey claim and the database claim have no K8up annotation, because a file copy of a running database is not consistent. The Job `pixelfed-setup` applies the migrations at each new Pixelfed version, and a migration only goes forward: a bad migration needs the database restore below.
+
+- **Restic password**: The cluster makes Secret `backup-restic` one time (`k8s/pixelfed/secrets.yaml`). A person keeps a copy of its `password` outside the cluster and the workstation, next to the offline copy of `APP_KEY`. A restic repository cannot be read without it.
+- **Check**: `kubectl -n danielpetty-com-pixelfed get backups.postgresql.cnpg.io` lists a base backup in phase `completed` that is less than 26 hours old, and `kubectl -n danielpetty-com-pixelfed get backups.k8up.io` lists a completed media backup of the same age. The condition `ContinuousArchiving` of the Cluster is `True` also for a Cluster with no archive, so it proves nothing alone: the `Backup` list, and a first and a last archived WAL in `kubectl cnpg status pixelfed-db -n danielpetty-com-pixelfed`, prove the archive.
+
+#### Restore the Database
+
+Recover into a new Cluster. Never recover over `pixelfed-db`: the live claim keeps its data. Set `targetTime` to a time before the bad migration, in UTC, and remove the `recoveryTarget` block to recover to the latest WAL file.
+
+```yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: pixelfed-db-restore
+  namespace: danielpetty-com-pixelfed
+spec:
+  instances: 1
+  imageName: <the imageName of k8s/pixelfed/cluster.yaml>
+  storage:
+    storageClass: local-path-retain
+    size: 10Gi
+  bootstrap:
+    recovery:
+      source: pixelfed-db
+      recoveryTarget:
+        targetTime: "2026-12-05 03:00:00+00"
+  externalClusters:
+    - name: pixelfed-db
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: pixelfed-db-store
+          serverName: pixelfed-db
+```
+
+The new Cluster has no `plugins` entry, so it archives nothing into the store. Its pods carry the label `cnpg.io/cluster: pixelfed-db-restore`, so the egress policies of `pixelfed-db` do not match them: copy NetworkPolicies `pixelfed-db-api-egress` and `pixelfed-db-backup-egress` with that label in the `podSelector`, and the ingress rule of `pixelfed-db` if Pixelfed pods connect to it. When the counts of `users`, `statuses` and `media` are right, either read the data from the new Cluster or move Pixelfed to it: point the database host of Pixelfed at Service `pixelfed-db-restore-rw` and the password at Secret `pixelfed-db-restore-app`. A Cluster that replaces `pixelfed-db` under the same name must archive to a new `serverName` in its `plugins` entry, because the archive refuses a path that already holds the backups of another server. Delete a drill Cluster after the check.
+
+The restore needs the offline copy of `APP_KEY` (Secret `danielpetty-com-pixelfed.pixelfed-app-key`): Pixelfed cannot read the data that it encrypted with another key.
+
+#### Restore the Media
+
+K8up restores a snapshot into a claim with a `Restore` object. Make a scratch claim first, and restore into it. Never restore into `pixelfed-storage` while Pixelfed runs.
+
+```yaml
+apiVersion: k8up.io/v1
+kind: Restore
+metadata:
+  name: pixelfed-storage-restore
+  namespace: danielpetty-com-pixelfed
+spec:
+  snapshot: <ID from `kubectl -n danielpetty-com-pixelfed get snapshots.k8up.io`>
+  podConfigRef:
+    name: pixelfed-backup
+  restoreMethod:
+    folder:
+      claimName: pixelfed-storage-scratch
+  backend:
+    repoPasswordSecretRef:
+      name: backup-restic
+      key: password
+    s3:
+      endpoint: http://seaweedfs-s3.object-store.svc.cluster.local:8333
+      bucket: backups-danielpetty-com-pixelfed
+      accessKeyIDSecretRef:
+        name: object-store-backup
+        key: accessKey
+      secretAccessKeySecretRef:
+        name: object-store-backup
+        key: secretKey
+```
+
+Check the layout of the restored files, and compare the file count with the live count before you copy anything. The Job of the restore runs as user 33 through the `PodConfig`, so it can write the files of the claim as `www-data`.
 
 ---
 

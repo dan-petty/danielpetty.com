@@ -113,3 +113,62 @@ spec:
       ports:
         - protocol: TCP
           port: 6443
+---
+# The Barman Cloud plugin runs as a sidecar in the database pod, and it sends the base backups and
+# the WAL files to the object store. The namespace denies egress by default, and the store admits
+# the namespaces with the label backup-client on TCP 8333.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pixelfed-db-backup-egress
+  labels:
+    app.kubernetes.io/name: pixelfed-db
+    app.kubernetes.io/part-of: pixelfed
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: pixelfed-db
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: object-store
+      ports:
+        - protocol: TCP
+          port: 8333
+---
+# The pods of the K8up jobs of Schedule pixelfed-storage (backup.yaml). K8up gives each of them the
+# label `k8upjob: "true"`. The default policy gives them CoreDNS. They send the files to the object
+# store and write the Snapshot objects of the repository through the API server (port 6443, as in
+# policy pixelfed-db-api-egress).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pixelfed-backup-egress
+  labels:
+    app.kubernetes.io/name: pixelfed-backup
+    app.kubernetes.io/part-of: pixelfed
+spec:
+  podSelector:
+    matchLabels:
+      k8upjob: "true"
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: object-store
+      ports:
+        - protocol: TCP
+          port: 8333
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.169.254/32
+      ports:
+        - protocol: TCP
+          port: 6443

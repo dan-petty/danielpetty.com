@@ -194,6 +194,7 @@ The move to the final domain will be a new installation.
 The workload persists uploads and setup markers to PVC `pixelfed-storage` on `local-path-retain` (20Gi).
 Database migrations only move forward.
 A downgrade after a migration requires a point-in-time restore (#34).
+The database goes to the object store of the cluster with the Barman Cloud plugin (WAL and a daily base backup, 30 days), and the media claim goes there with K8up (a daily backup, 7 daily and 4 weekly snapshots). `README.md` ("Backup and Restore") holds the restore steps.
 Operators must keep an offline copy of `APP_KEY` from `danielpetty-com-pixelfed.pixelfed-app-key` in `danielpetty-com-secrets`.
 All four Pixelfed containers (web, horizon worker, scheduler and the setup Job) run with `readOnlyRootFilesystem: true`, so each write lands in a volume.
 The web container has `emptyDir` volumes at `/etc/apache2`, `/etc/php`, `/run`, `/tmp`, `/shared/proxy/conf.d` and `/var/log/apache2`, and the `app/public` folder of the storage volume at `/var/www/public/storage`.

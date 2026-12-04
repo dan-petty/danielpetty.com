@@ -33,3 +33,10 @@ spec:
       memory: 1Gi
   monitoring:
     enablePodMonitor: true
+  # The Barman Cloud plugin archives each WAL file to ObjectStore pixelfed-db-store (backup.yaml)
+  # and takes the base backups of the ScheduledBackup there. The plugin adds a sidecar to the pod.
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: pixelfed-db-store

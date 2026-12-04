@@ -9,6 +9,10 @@ metadata:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
     # The claim is made in wave 3, with the setup Job that mounts it first.
     argocd.argoproj.io/sync-wave: "3"
+    # K8up skips each claim without this annotation (skipWithoutAnnotation). The Schedule in
+    # backup.yaml copies the claim to the object store. The database and Valkey claims have no
+    # annotation: a file copy of a running database is not consistent.
+    k8up.io/backup: "true"
 spec:
   # Two copies on the storage nodes, so Pixelfed can start on another storage node when its node is
   # down (#108). The web, horizon and scheduler pods, the setup Job and the gallery tiler all mount
