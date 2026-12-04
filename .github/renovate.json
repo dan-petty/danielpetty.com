@@ -7,6 +7,16 @@
   ],
   "packageRules": [
     {
+      "description": "A major version of PostgreSQL needs a CloudNativePG major upgrade with a backup first. Renovate holds the major update of the Pixelfed database image until that upgrade is a planned item.",
+      "matchPackageNames": [
+        "ghcr.io/cloudnative-pg/postgresql"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
       "matchPackageNames": [
         "ghcr.io/dan-petty/danielpetty.com/event-stream"
       ],
