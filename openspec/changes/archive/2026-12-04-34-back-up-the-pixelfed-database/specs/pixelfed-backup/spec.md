@@ -1,0 +1,48 @@
+## Purpose
+
+The off-node backup of the hosted Pixelfed: how the database and the media volume reach the object store of the cluster, how long each copy stays, which pods may reach the store, and how an operator restores each copy.
+
+## ADDED Requirements
+
+### Requirement: The database archives its WAL and takes a daily base backup
+The `pixelfed-db` Cluster SHALL carry the plugin `barman-cloud.cloudnative-pg.io` with `isWALArchiver: true` and `parameters.barmanObjectName: pixelfed-db-store`. `ObjectStore` `pixelfed-db-store` SHALL name the bucket `backups-danielpetty-com-pixelfed` with the prefix `cnpg/pixelfed-db`, the key pair of Secret `object-store-backup` and `retentionPolicy: 30d`. `ScheduledBackup` `pixelfed-db-daily` SHALL run a base backup each day with `method: plugin`.
+
+#### Scenario: The render and the live API server accept the objects
+- **WHEN** an agent runs `kubectl kustomize k8s` and `kubectl apply --dry-run=server` on the new objects of `k8s/pixelfed/backup.yaml`
+- **THEN** the render holds no object of kind `Secret`, each remote key of a `PushSecret` starts with `danielpetty-com-pixelfed.`, and the API server accepts each new object
+
+#### Scenario: A completed backup and an archived WAL exist after the sync
+- **WHEN** an agent runs `kubectl -n danielpetty-com-pixelfed get backups.postgresql.cnpg.io` and `kubectl cnpg status pixelfed-db -n danielpetty-com-pixelfed` after the sync
+- **THEN** the list holds a backup in phase `completed` that is less than 26 hours old, and the status shows a first and a last archived WAL file
+
+### Requirement: The media claim goes to the store with K8up
+Claim `pixelfed-storage` SHALL have the annotation `k8up.io/backup: "true"`, and the database and Valkey claims MUST have none. `Schedule` `pixelfed-storage` SHALL run a backup each day, a prune each week and a check each week to the bucket of the namespace, with the restic password of Secret `backup-restic`, and `PodConfig` `pixelfed-backup` SHALL run the jobs as user and group 33 with `runAsNonRoot`, no privilege escalation, all capabilities dropped and the seccomp profile `RuntimeDefault`.
+
+#### Scenario: A completed media backup lists the media files
+- **WHEN** an agent runs `kubectl -n danielpetty-com-pixelfed get backups.k8up.io` and `kubectl -n danielpetty-com-pixelfed get snapshots.k8up.io` after the first Schedule run
+- **THEN** the list holds a backup that is completed and less than 26 hours old, and a snapshot of the claim exists
+
+### Requirement: The restic password is generated once and stays in the store
+Secret `backup-restic` SHALL come from a `Password` generator, a `PushSecret` with `updatePolicy: IfNotExists` and `deletionPolicy: None`, and an `ExternalSecret`. No file of the repository MAY hold its value.
+
+#### Scenario: The sync makes the Secret
+- **WHEN** an agent runs `kubectl -n danielpetty-com-pixelfed get externalsecret backup-restic -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'` after the sync
+- **THEN** the command prints `True`, and the agent never prints the value
+
+### Requirement: Only the backup pods reach the object store
+The database pods and the K8up job pods SHALL have egress to namespace `object-store` on TCP 8333, and the K8up job pods SHALL have egress to the API server on TCP 6443. No rule MUST give them HTTPS egress to the internet.
+
+#### Scenario: The key of the namespace cannot read another bucket
+- **WHEN** an agent starts a temporary pod with the label `k8upjob: "true"` and the key of Secret `object-store-backup`, and lists bucket `backups-danielpetty-com`
+- **THEN** the store returns `AccessDenied`
+
+### Requirement: README.md holds the restore runbook
+`README.md` SHALL hold the restore steps of the database (a new Cluster with `bootstrap.recovery`, `recoveryTarget.targetTime` and the plugin as `externalClusters` source) and of the media (a K8up `Restore` into a scratch claim), and it MUST name the offline copy of `APP_KEY` and of the restic password.
+
+#### Scenario: The runbook names the recovery fields
+- **WHEN** an agent runs `rg -n 'bootstrap:|recoveryTarget|targetTime|APP_KEY|kind: Restore' README.md`
+- **THEN** the output holds each of these terms in section "Backup and Restore"
+
+#### Scenario: A restore drill recovers the data
+- **WHEN** an agent recovers a new Cluster `pixelfed-db-restore` with `targetTime` before the last run of Job `pixelfed-setup`, and restores the media snapshot into a scratch claim
+- **THEN** the row counts of `users`, `statuses` and `media` equal the live counts (each post after the target time noted), the file count of the scratch claim equals the live count, and the agent deletes the drill Cluster and the scratch claim

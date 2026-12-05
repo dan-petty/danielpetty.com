@@ -1,0 +1,125 @@
+# The off-node backups of the Pixelfed database and of the media volume (#34). Both go to the bucket
+# backups-danielpetty-com-pixelfed of the object store, with the key pair of Secret
+# object-store-backup, which the tenant chart makes. The times are UTC.
+#
+# Database: the Barman Cloud plugin archives the WAL (cluster.yaml, `plugins`) and takes a base
+# backup each day. Together they give point-in-time recovery inside the retention window.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: pixelfed-db-store
+  labels:
+    app.kubernetes.io/name: pixelfed-db
+    app.kubernetes.io/part-of: pixelfed
+  annotations:
+    # The Cluster reads this object when it starts the plugin.
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  # The plugin deletes each base backup and WAL file that falls out of this recovery window,
+  # after the next backup completes. The bucket has a quota of 30 GiB.
+  retentionPolicy: 30d
+  configuration:
+    destinationPath: s3://backups-danielpetty-com-pixelfed/cnpg/pixelfed-db
+    endpointURL: http://seaweedfs-s3.object-store.svc.cluster.local:8333
+    s3Credentials:
+      accessKeyId:
+        name: object-store-backup
+        key: accessKey
+      secretAccessKey:
+        name: object-store-backup
+        key: secretKey
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+---
+# The schedule has 6 fields: the first one is the second.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: pixelfed-db-daily
+  labels:
+    app.kubernetes.io/name: pixelfed-db
+    app.kubernetes.io/part-of: pixelfed
+  annotations:
+    # The first backup runs at once. Wave 1 starts it after the Cluster restart of wave 0.
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  schedule: "0 30 2 * * *"
+  immediate: true
+  backupOwnerReference: self
+  cluster:
+    name: pixelfed-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+---
+# Media: K8up copies claim pixelfed-storage (annotation k8up.io/backup in pvc.yaml) to a restic
+# repository in the same bucket. K8up gives the pod an emptyDir for /tmp and for the restic cache,
+# so the root filesystem is read-only. The Pixelfed entrypoint gives the media files to www-data
+# (user 33 of the Debian image), so the job runs as that user to read each file. K8up records a
+# file that it could not read as a success (restic exit code 3), so the user must match. No fsGroup:
+# with fsGroup, the kubelet would change the group of each file of the live claim.
+apiVersion: k8up.io/v1
+kind: PodConfig
+metadata:
+  name: pixelfed-backup
+spec:
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        # K8up sets the name, the image and the command of the container.
+        - name: k8up
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+---
+# The backup runs at 03:00, after the database backup of 02:30. The prune runs each Sunday at 05:00
+# and keeps the last snapshot of each of 7 days and of each of 4 weeks. The check runs each Sunday at
+# 06:00 and reads the structure of the repository. K8up waits for the other jobs of its repository,
+# so the three do not overlap.
+apiVersion: k8up.io/v1
+kind: Schedule
+metadata:
+  name: pixelfed-storage
+spec:
+  backend:
+    repoPasswordSecretRef:
+      name: backup-restic
+      key: password
+    s3:
+      endpoint: http://seaweedfs-s3.object-store.svc.cluster.local:8333
+      bucket: backups-danielpetty-com-pixelfed
+      accessKeyIDSecretRef:
+        name: object-store-backup
+        key: accessKey
+      secretAccessKeySecretRef:
+        name: object-store-backup
+        key: secretKey
+  podConfigRef:
+    name: pixelfed-backup
+  backup:
+    schedule: "0 3 * * *"
+  prune:
+    schedule: "0 5 * * 0"
+    retention:
+      keepDaily: 7
+      keepWeekly: 4
+  check:
+    schedule: "0 6 * * 0"
