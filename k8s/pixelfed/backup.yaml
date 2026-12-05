@@ -21,8 +21,6 @@ spec:
   configuration:
     destinationPath: s3://backups-danielpetty-com-pixelfed/cnpg/pixelfed-db
     endpointURL: http://seaweedfs-s3.object-store.svc.cluster.local:8333
-    # The store serves the bucket by path, and a Service name has no wildcard record for a bucket.
-    s3AddressingStyle: path
     s3Credentials:
       accessKeyId:
         name: object-store-backup
