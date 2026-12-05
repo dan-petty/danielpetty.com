@@ -374,6 +374,8 @@ spec:
   bootstrap:
     recovery:
       source: pixelfed-db
+      database: pixelfed
+      owner: pixelfed
       recoveryTarget:
         targetTime: "2026-12-05 03:00:00+00"
   externalClusters:
@@ -385,7 +387,7 @@ spec:
           serverName: pixelfed-db
 ```
 
-The new Cluster has no `plugins` entry, so it archives nothing into the store. Its pods carry the label `cnpg.io/cluster: pixelfed-db-restore`, so the egress policies of `pixelfed-db` do not match them: copy NetworkPolicies `pixelfed-db-api-egress` and `pixelfed-db-backup-egress` with that label in the `podSelector`, and the ingress rule of `pixelfed-db` if Pixelfed pods connect to it. When the counts of `users`, `statuses` and `media` are right, either read the data from the new Cluster or move Pixelfed to it: point the database host of Pixelfed at Service `pixelfed-db-restore-rw` and the password at Secret `pixelfed-db-restore-app`. A Cluster that replaces `pixelfed-db` under the same name must archive to a new `serverName` in its `plugins` entry, because the archive refuses a path that already holds the backups of another server. Delete a drill Cluster after the check.
+The new Cluster has no `plugins` entry, so it archives nothing into the store. Its pods carry the label `cnpg.io/cluster: pixelfed-db-restore`, so the egress policies of `pixelfed-db` do not match them: copy NetworkPolicies `pixelfed-db-api-egress` and `pixelfed-db-backup-egress` with that label in the `podSelector`, and copy the whole ingress policy of `pixelfed-db` with that label too. The namespace denies ingress by default, so without the rule for `cnpg-system` on port 8000 the operator cannot reach the instance and the Cluster never becomes healthy. Pixelfed pods need the same ingress rule if they connect to it. When the counts of `users`, `statuses` and `media` are right, either read the data from the new Cluster or move Pixelfed to it: point the database host of Pixelfed at Service `pixelfed-db-restore-rw` and the password at Secret `pixelfed-db-restore-app`. A Cluster that replaces `pixelfed-db` under the same name must archive to a new `serverName` in its `plugins` entry, because the archive refuses a path that already holds the backups of another server. Delete a drill Cluster after the check.
 
 The restore needs the offline copy of `APP_KEY` (Secret `danielpetty-com-pixelfed.pixelfed-app-key`): Pixelfed cannot read the data that it encrypted with another key.
 
@@ -403,6 +405,8 @@ spec:
   snapshot: <ID from `kubectl -n danielpetty-com-pixelfed get snapshots.k8up.io`>
   podConfigRef:
     name: pixelfed-backup
+  podSecurityContext:
+    fsGroup: 33
   restoreMethod:
     folder:
       claimName: pixelfed-storage-scratch
@@ -421,7 +425,7 @@ spec:
         key: secretKey
 ```
 
-Check the layout of the restored files, and compare the file count with the live count before you copy anything. The Job of the restore runs as user 33 through the `PodConfig`, so it can write the files of the claim as `www-data`.
+Check the layout of the restored files, and compare the file count with the live count before you copy anything. The Job of the restore runs as user 33 through the `PodConfig`, so the files keep the owner `www-data`. The Restore sets `fsGroup: 33`, so user 33 can write into the new scratch claim.
 
 ---
 

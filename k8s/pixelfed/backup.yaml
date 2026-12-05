@@ -41,6 +41,9 @@ metadata:
   labels:
     app.kubernetes.io/name: pixelfed-db
     app.kubernetes.io/part-of: pixelfed
+  annotations:
+    # The first backup runs at once. Wave 1 starts it after the Cluster restart of wave 0.
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   schedule: "0 30 2 * * *"
   immediate: true
