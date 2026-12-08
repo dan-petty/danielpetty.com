@@ -2,7 +2,7 @@
 # Makefile — danielpetty.com Fediverse Stack Management
 # ==============================================================================
 
-.PHONY: help up down restart logs status test test-gallery-page test-gallery-tiler lint backup clean
+.PHONY: help up down restart logs status test test-alerts test-gallery-page test-gallery-tiler lint dashboards dashboards-check backup clean
 
 help:
 	@echo "Available commands for danielpetty.com:"
@@ -12,9 +12,12 @@ help:
 	@echo "  make logs            - Follow container logs"
 	@echo "  make status          - Check health and status of all services"
 	@echo "  make test            - Execute unit tests for Event Stream service"
+	@echo "  make test-alerts     - Run promtool unit tests for Prometheus alerts"
 	@echo "  make test-gallery-page  - Test the logic of the gallery page with Node"
 	@echo "  make test-gallery-tiler - Test the gallery tiler in the Pixelfed image"
 	@echo "  make lint            - Run Ruff linter on Python services"
+	@echo "  make dashboards      - Regenerate Grafana dashboards and SLO rules"
+	@echo "  make dashboards-check - Check generated dashboards and SLO rules for drift"
 	@echo "  make backup          - Dump databases and archive persistent state"
 	@echo "  make clean           - Remove temporary files and caches"
 
@@ -35,6 +38,17 @@ status:
 
 test:
 	uv run --directory services/event-stream --extra dev pytest
+
+test-alerts:
+	./scripts/test-alerts.sh
+
+dashboards:
+	devops grafana dashboards generate k8s/event-stream/dashboard.toml
+	devops grafana dashboards generate k8s/pixelfed/dashboard.toml
+
+dashboards-check:
+	devops grafana dashboards generate --check k8s/event-stream/dashboard.toml
+	devops grafana dashboards generate --check k8s/pixelfed/dashboard.toml
 
 test-gallery-page:
 	node --test k8s/pixelfed/gallery/site/lib.test.js

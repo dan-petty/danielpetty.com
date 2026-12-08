@@ -1,0 +1,27 @@
+rule_files:
+  - alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'event_stream_harvest_last_success_timestamp_seconds{source="github"}'
+        values: "0+0x70"
+      - series: 'event_stream_harvest_last_success_timestamp_seconds{source="rss"}'
+        values: "0+60x70"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: EventStreamHarvestStale
+        exp_alerts: []
+      - eval_time: 66m
+        alertname: EventStreamHarvestStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: event-stream
+              source: github
+            exp_annotations:
+              summary: "Event stream harvest is stale for source github"
+              description: "Source github has had no successful harvest for over 1 hour."
+              runbook_url: "https://github.com/dan-petty/danielpetty.com/blob/main/README.md#alerting"

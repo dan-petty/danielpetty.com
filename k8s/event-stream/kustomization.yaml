@@ -27,6 +27,7 @@ configMapGenerator:
   - name: event-stream-alerts
     files:
       - alerts.yaml
+      - event-stream-rules.yaml
     options:
       labels:
         prometheus-rule: "true"
@@ -37,4 +38,6 @@ configMapGenerator:
     options:
       labels:
         grafana_dashboard: "1"
+      annotations:
+        grafana_folder: "dan-petty/danielpetty.com"
       disableNameSuffixHash: true

@@ -1,0 +1,35 @@
+groups:
+  - name: pixelfed.rules
+    rules:
+      - alert: PixelfedWebUnavailable
+        expr: kube_deployment_status_replicas_available{namespace="danielpetty-com-pixelfed", deployment="pixelfed-web"} < 1
+        for: 5m
+        labels:
+          severity: critical
+          service: pixelfed
+        annotations:
+          summary: "Pixelfed web deployment has no available replicas"
+          description: "Deployment pixelfed-web in namespace danielpetty-com-pixelfed has had 0 available replicas for 5 minutes."
+          runbook_url: "https://github.com/dan-petty/danielpetty.com/blob/main/README.md#alerting"
+      - alert: PixelfedDatabaseDown
+        expr: >-
+          max by (namespace) (cnpg_collector_up{namespace="danielpetty-com-pixelfed", pod=~"pixelfed-db-[0-9]+"}) < 1
+          or absent(cnpg_collector_up{namespace="danielpetty-com-pixelfed", pod=~"pixelfed-db-[0-9]+"})
+        for: 5m
+        labels:
+          severity: critical
+          service: pixelfed
+        annotations:
+          summary: "Pixelfed PostgreSQL cluster is unreachable"
+          description: "CloudNativePG cluster pixelfed-db in namespace danielpetty-com-pixelfed has no healthy collector metrics for 5 minutes."
+          runbook_url: "https://github.com/dan-petty/danielpetty.com/blob/main/README.md#alerting"
+      - alert: PixelfedWalArchivingFailed
+        expr: increase(cnpg_pg_stat_archiver_failed_count{namespace="danielpetty-com-pixelfed", pod=~"pixelfed-db-[0-9]+"}[15m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: pixelfed
+        annotations:
+          summary: "Pixelfed PostgreSQL WAL archiving failed"
+          description: "Pod {{ $labels.pod }} recorded failed WAL archive attempts in the last 15 minutes."
+          runbook_url: "https://github.com/dan-petty/danielpetty.com/blob/main/README.md#alerting"

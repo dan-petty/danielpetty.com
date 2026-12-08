@@ -120,12 +120,34 @@ To roll back a faulty release:
    kubectl -n danielpetty-com rollout status deployment/event-stream
    ```
 
-### Grafana Dashboard Generation
-The SRE dashboard spec is maintained in `k8s/event-stream/dashboard.toml`. To regenerate the dashboard JSON:
+### Grafana Dashboards and SLO Rules
+
+The SRE service dashboard and 28-day (`google-28d`) SLO rule specs live in `k8s/event-stream/dashboard.toml` and `k8s/pixelfed/dashboard.toml`. To regenerate both `<uid>.json` dashboards and `<uid>-rules.yaml` recording and burn-rate alert files:
+
 ```bash
-python -m devops_cli.grafana.service_dashboard k8s/event-stream/dashboard.toml
+make dashboards
 ```
-The output `k8s/event-stream/event-stream.json` is packaged into ConfigMap `event-stream-dashboard`.
+
+Verify committed outputs have no drift and pass Grafana dashboard lint:
+
+```bash
+make dashboards-check
+```
+
+The generated dashboards are packaged into ConfigMaps `event-stream-dashboard` and `pixelfed-dashboard` (labelled `grafana_dashboard: "1"` with `grafana_folder: "dan-petty/danielpetty.com"`), and the rules are packaged into ConfigMaps `event-stream-alerts` and `pixelfed-alerts` (labelled `prometheus-rule: "true"`).
+
+### Alerting
+
+Every Prometheus alert rule sets `severity` (`warning` or `critical`) and links here. Run `make test-alerts` to execute `promtool test rules` locally.
+
+| Alert | Severity | Cause | First response |
+| --- | --- | --- | --- |
+| `EventStreamHarvestStale` | `warning` | Source has no successful harvest in 1 hour. | Check `kubectl -n danielpetty-com logs deploy/event-stream` for GitHub API rate limits or RSS failures. |
+| `EventStreamBurnRatePage*` / `Ticket*` | `critical` / `warning` | HTTP error ratio exceeds the 28-day 99.5% SLO burn-rate budget. | Inspect the `Event Stream` Grafana dashboard and Traefik/pod logs in `danielpetty-com`. |
+| `PixelfedWebUnavailable` | `critical` | `deploy/pixelfed-web` has 0 available replicas for 5 minutes. | Check `kubectl -n danielpetty-com-pixelfed describe deploy/pixelfed-web` and pod logs. |
+| `PixelfedDatabaseDown` | `critical` | CloudNativePG `pixelfed-db` collector is unreachable for 5 minutes. | Check `kubectl -n danielpetty-com-pixelfed get pods,clusters.postgresql.cnpg.io` and CNPG operator logs. |
+| `PixelfedWalArchivingFailed` | `warning` | Barman Cloud WAL archival failed for `pixelfed-db`. | Verify SeaweedFS object store connectivity and `object-store-backup` credentials in `danielpetty-com-pixelfed`. |
+| `PixelfedBurnRatePage*` / `Ticket*` | `critical` / `warning` | HTTP error ratio exceeds the 28-day 99.5% SLO burn-rate budget. | Inspect the `Pixelfed` Grafana dashboard and `pixelfed-web` / `pixelfed-db` logs. |
 
 ---
 

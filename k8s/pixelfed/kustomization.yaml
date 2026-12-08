@@ -25,6 +25,23 @@ configMapGenerator:
   - name: pixelfed-host
     literals:
       - APP_DOMAIN=pixelfed-danielpetty-com.example.com
+  - name: pixelfed-alerts
+    files:
+      - alerts.yaml
+      - pixelfed-rules.yaml
+    options:
+      labels:
+        prometheus-rule: "true"
+      disableNameSuffixHash: true
+  - name: pixelfed-dashboard
+    files:
+      - pixelfed.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+      annotations:
+        grafana_folder: "dan-petty/danielpetty.com"
+      disableNameSuffixHash: true
 
 images:
   - name: ghcr.io/jippi/docker-pixelfed

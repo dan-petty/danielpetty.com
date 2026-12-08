@@ -1,6 +1,36 @@
 {
   "annotations": {
-    "list": []
+    "list": [
+      {
+        "builtIn": 0,
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "enable": true,
+        "expr": "sum by (name) (increase(argocd_app_sync_total{phase=\"Succeeded\", name=~\"devops|llm\"}[2m])) > 0",
+        "hide": false,
+        "iconColor": "text",
+        "name": "Deploys",
+        "placement": "inControlsMenu",
+        "step": "60s",
+        "titleFormat": "{{name}} sync"
+      },
+      {
+        "builtIn": 0,
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "enable": true,
+        "expr": "ALERTS{alertstate=\"firing\", severity=\"critical\"}",
+        "hide": false,
+        "iconColor": "text",
+        "name": "Incidents",
+        "placement": "inControlsMenu",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
   "description": "Personal activity stream and WebFinger endpoint for danielpetty.com.",
   "editable": false,
@@ -17,7 +47,7 @@
       },
       "id": 1,
       "panels": [],
-      "title": "Service level objective: 99.9 % over 30 days",
+      "title": "Service level objective: 99.5 % over 28 days",
       "type": "row"
     },
     {
@@ -25,7 +55,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "The share of the requests that must succeed over the last 30 days. The owner of the service sets it in k8s/monitoring/dashboards/services.toml.",
+      "description": "The share of the requests that must succeed over the last 28 days. The owner of the service sets it in k8s/monitoring/dashboards/services.toml.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -73,13 +103,13 @@
       "repeatDirection": "h",
       "targets": [
         {
-          "expr": "vector(0.999)",
+          "expr": "vector(0.995)",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "SLO: target over 30 days",
+      "title": "SLO: target over 28 days",
       "transparent": false,
       "type": "stat"
     },
@@ -88,7 +118,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "The share of the requests of the last 30 days that did not fail. A failed request has a code that matches code=~\"5..\". Red: under the SLO. Orange: less than 25 % of the error budget is left.",
+      "description": "The share of the requests of the last 28 days that did not fail. A failed request has a code that matches code=~\"5..\". Red: under the SLO. Orange: less than 25 % of the error budget is left.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -104,11 +134,11 @@
               },
               {
                 "color": "semi-dark-orange",
-                "value": 0.999
+                "value": 0.995
               },
               {
                 "color": "text",
-                "value": 0.99925
+                "value": 0.99625
               }
             ]
           },
@@ -144,7 +174,7 @@
       "repeatDirection": "h",
       "targets": [
         {
-          "expr": "1 - (sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\", code=~\"5..\"}[30d])) or sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[30d])) * 0) / sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[30d]))",
+          "expr": "1 - (sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\", code=~\"5..\"}[28d])) or sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[28d])) * 0) / sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[28d]))",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -159,7 +189,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "The share of the error budget of the last 30 days that the failed requests did not spend. The budget is 0.1 % of the requests. Orange: less than 25 % is left. Red: the budget is spent.",
+      "description": "The share of the error budget of the last 28 days that the failed requests did not spend. The budget is 0.5 % of the requests. Orange: less than 25 % is left. Red: the budget is spent.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -215,13 +245,13 @@
       "repeatDirection": "h",
       "targets": [
         {
-          "expr": "1 - (sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\", code=~\"5..\"}[30d])) or sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[30d])) * 0) / sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[30d])) / 0.001",
+          "expr": "1 - (sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\", code=~\"5..\"}[28d])) or sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[28d])) * 0) / sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[28d])) / 0.005",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Error budget: left over 30 days",
+      "title": "Error budget: left over 28 days",
       "transparent": false,
       "type": "stat"
     },
@@ -230,7 +260,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "How fast the requests of the last hour spend the error budget. At 1x the budget lasts 30 days. Orange: faster than 1x. Red: at the page line 14.4×, which spends 2 % of the budget in one hour.",
+      "description": "How fast the requests of the last hour spend the error budget. At 1x the budget lasts 28 days. Orange: faster than 1x. Red: at the page line 13.44×, which spends 2 % of the budget in one hour.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -250,7 +280,7 @@
               },
               {
                 "color": "red",
-                "value": 14.4
+                "value": 13.44
               }
             ]
           },
@@ -286,7 +316,7 @@
       "repeatDirection": "h",
       "targets": [
         {
-          "expr": "(sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\", code=~\"5..\"}[1h])) or sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[1h])) * 0) / sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[1h])) / 0.001",
+          "expr": "(sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\", code=~\"5..\"}[1h])) or sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[1h])) * 0) / sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[1h])) / 0.005",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -301,7 +331,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "How fast the failed requests spend the error budget. Compare the 1 h line only with its page line, and the 6 h line only with its page line. At the 1x pace the budget lasts 30 days.",
+      "description": "How fast the failed requests spend the error budget. Compare the 1 h line only with its page line, and the 6 h line only with its page line. At the 1x pace the budget lasts 28 days.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -376,7 +406,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Page line of the 1 h burn: 14.4×"
+              "options": "Page line of the 1 h burn: 13.44×"
             },
             "properties": [
               {
@@ -405,7 +435,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Page line of the 6 h burn: 6×"
+              "options": "Page line of the 6 h burn: 5.6×"
             },
             "properties": [
               {
@@ -484,23 +514,23 @@
       "repeatDirection": "h",
       "targets": [
         {
-          "expr": "(sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\", code=~\"5..\"}[1h])) or sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[1h])) * 0) / sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[1h])) / 0.001",
+          "expr": "slo:event_stream_burn_rate:1h",
           "legendFormat": "1 h burn rate",
           "refId": "A"
         },
         {
-          "expr": "(sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\", code=~\"5..\"}[6h])) or sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[6h])) * 0) / sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[6h])) / 0.001",
+          "expr": "slo:event_stream_burn_rate:6h",
           "legendFormat": "6 h burn rate",
           "refId": "B"
         },
         {
-          "expr": "vector(14.4)",
-          "legendFormat": "Page line of the 1 h burn: 14.4×",
+          "expr": "vector(13.44)",
+          "legendFormat": "Page line of the 1 h burn: 13.44×",
           "refId": "C"
         },
         {
-          "expr": "vector(6)",
-          "legendFormat": "Page line of the 6 h burn: 6×",
+          "expr": "vector(5.6)",
+          "legendFormat": "Page line of the 6 h burn: 5.6×",
           "refId": "D"
         },
         {
@@ -518,7 +548,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Each point is the share of the error budget left of the 30 days before it. A steady burn at 1x keeps the line at 0 %. Under 0 % the failed requests spent more than the budget.",
+      "description": "Each point is the share of the error budget left of the 28 days before it. A steady burn at 1x keeps the line at 0 %. Under 0 % the failed requests spent more than the budget.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -645,7 +675,7 @@
       "repeatDirection": "h",
       "targets": [
         {
-          "expr": "1 - (sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\", code=~\"5..\"}[30d])) or sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[30d])) * 0) / sum(increase(traefik_service_requests_total{service=~\"danielpetty-com-event-stream-[0-9]+@kubernetes\"}[30d])) / 0.001",
+          "expr": "slo:event_stream_budget_left:28d",
           "legendFormat": "Budget left",
           "refId": "A"
         },
@@ -660,7 +690,7 @@
           "refId": "C"
         }
       ],
-      "title": "Error budget: left over the rolling 30 days",
+      "title": "Error budget: left over the rolling 28 days",
       "transparent": false,
       "type": "timeseries"
     },
@@ -959,7 +989,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "SLO: 0.1 % can fail"
+              "options": "SLO: 0.5 % can fail"
             },
             "properties": [
               {
@@ -1014,8 +1044,8 @@
           "refId": "A"
         },
         {
-          "expr": "vector(0.001)",
-          "legendFormat": "SLO: 0.1 % can fail",
+          "expr": "vector(0.005)",
+          "legendFormat": "SLO: 0.5 % can fail",
           "refId": "B"
         }
       ],
