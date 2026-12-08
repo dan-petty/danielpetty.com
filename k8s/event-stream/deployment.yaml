@@ -15,6 +15,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: event-stream
+        monitoring.devops-cli/scrape: "true"
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/port: "9090"
