@@ -4,3 +4,7 @@ title = "Event Stream"
 description = "Personal activity stream and WebFinger endpoint for danielpetty.com."
 namespace = "danielpetty-com"
 workload = "event-stream"
+slo_target = "0.995"
+slo_window_days = 28
+burn_rate_alerts = true
+runbook_url = "https://github.com/dan-petty/danielpetty.com/blob/main/README.md#alerting"

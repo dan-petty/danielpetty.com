@@ -1,0 +1,10 @@
+[[service]]
+uid = "pixelfed"
+title = "Pixelfed"
+description = "Federated photography portfolio and gallery for danielpetty.com."
+namespace = "danielpetty-com-pixelfed"
+workload = "pixelfed-web"
+slo_target = "0.995"
+slo_window_days = 28
+burn_rate_alerts = true
+runbook_url = "https://github.com/dan-petty/danielpetty.com/blob/main/README.md#alerting"

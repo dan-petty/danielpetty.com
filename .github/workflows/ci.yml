@@ -36,13 +36,18 @@ jobs:
     if: github.event_name != 'push'
     permissions:
       contents: read
-    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@b4d876441eecfd57227827b464344afaaf4d2602 # v0.9.0
+    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@88c90362e89fe1f8982ed3dff6ab33d1785c7a34 # v0.10.0
     with:
       kustomize-roots: |
         k8s
         k8s/pixelfed
       promtool-rules: |
         k8s/event-stream/alerts.yaml
+        k8s/event-stream/event-stream-rules.yaml
+        k8s/pixelfed/alerts.yaml
+        k8s/pixelfed/pixelfed-rules.yaml
+      check-targets: |
+        scripts/test-alerts.sh 2
       trivy-ignorefile: .trivyignore.yaml
 
   test-event-stream:

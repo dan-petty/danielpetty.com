@@ -6,6 +6,8 @@ groups:
         for: 5m
         labels:
           severity: warning
+          service: event-stream
         annotations:
           summary: "Event stream harvest is stale for source {{ $labels.source }}"
           description: "Source {{ $labels.source }} has had no successful harvest for over 1 hour."
+          runbook_url: "https://github.com/dan-petty/danielpetty.com/blob/main/README.md#alerting"

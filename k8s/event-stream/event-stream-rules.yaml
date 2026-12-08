@@ -1,0 +1,88 @@
+groups:
+- name: event_stream_burn_rate
+  rules:
+  - record: slo:event_stream_burn_rate:1h
+    expr: (sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes",
+      code=~"5.."}[1h])) or sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[1h]))
+      * 0) / sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[1h]))
+      / 0.005
+  - record: slo:event_stream_burn_rate:6h
+    expr: (sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes",
+      code=~"5.."}[6h])) or sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[6h]))
+      * 0) / sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[6h]))
+      / 0.005
+  - record: slo:event_stream_budget_left:28d
+    expr: 1 - (sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes",
+      code=~"5.."}[28d])) or sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[28d]))
+      * 0) / sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[28d]))
+      / 0.005
+- name: event_stream_burn_rate_alerts
+  rules:
+  - alert: EventStreamBurnRatePage1h
+    expr: ((sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes",
+      code=~"5.."}[1h])) or sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[1h]))
+      * 0) / sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[1h]))
+      / 0.005 > 13.44 and (sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes",
+      code=~"5.."}[5m])) or sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[5m]))
+      * 0) / sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[5m]))
+      / 0.005 > 13.44) and (sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[1h]))
+      >= 20)
+    labels:
+      severity: critical
+      service: event-stream
+    annotations:
+      summary: Event Stream burn rate above 13.44x (1h/5m)
+      description: event-stream is burning its 28d error budget faster than 13.44x
+        over both 1h and 5m windows.
+      runbook_url: https://github.com/dan-petty/danielpetty.com/blob/main/README.md#alerting
+  - alert: EventStreamBurnRatePage6h
+    expr: ((sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes",
+      code=~"5.."}[6h])) or sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[6h]))
+      * 0) / sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[6h]))
+      / 0.005 > 5.6 and (sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes",
+      code=~"5.."}[30m])) or sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[30m]))
+      * 0) / sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[30m]))
+      / 0.005 > 5.6) and (sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[6h]))
+      >= 20)
+    labels:
+      severity: critical
+      service: event-stream
+    annotations:
+      summary: Event Stream burn rate above 5.6x (6h/30m)
+      description: event-stream is burning its 28d error budget faster than 5.6x over
+        both 6h and 30m windows.
+      runbook_url: https://github.com/dan-petty/danielpetty.com/blob/main/README.md#alerting
+  - alert: EventStreamBurnRateTicket1d
+    expr: ((sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes",
+      code=~"5.."}[1d])) or sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[1d]))
+      * 0) / sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[1d]))
+      / 0.005 > 2.8 and (sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes",
+      code=~"5.."}[2h])) or sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[2h]))
+      * 0) / sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[2h]))
+      / 0.005 > 2.8) and (sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[1d]))
+      >= 20)
+    labels:
+      severity: warning
+      service: event-stream
+    annotations:
+      summary: Event Stream burn rate above 2.8x (1d/2h)
+      description: event-stream is burning its 28d error budget faster than 2.8x over
+        both 1d and 2h windows.
+      runbook_url: https://github.com/dan-petty/danielpetty.com/blob/main/README.md#alerting
+  - alert: EventStreamBurnRateTicket3d
+    expr: ((sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes",
+      code=~"5.."}[3d])) or sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[3d]))
+      * 0) / sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[3d]))
+      / 0.005 > 0.93 and (sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes",
+      code=~"5.."}[6h])) or sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[6h]))
+      * 0) / sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[6h]))
+      / 0.005 > 0.93) and (sum(increase(traefik_service_requests_total{service=~"danielpetty-com-event-stream-[0-9]+@kubernetes"}[3d]))
+      >= 20)
+    labels:
+      severity: warning
+      service: event-stream
+    annotations:
+      summary: Event Stream burn rate above 0.93x (3d/6h)
+      description: event-stream is burning its 28d error budget faster than 0.93x
+        over both 3d and 6h windows.
+      runbook_url: https://github.com/dan-petty/danielpetty.com/blob/main/README.md#alerting
