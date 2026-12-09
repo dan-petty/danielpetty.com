@@ -21,6 +21,16 @@
         "ghcr.io/dan-petty/danielpetty.com/event-stream"
       ],
       "enabled": false
+    },
+    {
+      "description": "The requires-python field of services/event-stream/pyproject.toml names the oldest Python that the service supports. It does not pin a Python release. A bump of the field to the newest patch release breaks the checks, because the .python-version file names only the minor version 3.15 and uv has no build of the new patch release yet. Renovate keeps the field as it is. The Docker image python:3.15-slim and the .python-version file name the Python of the service.",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchDepTypes": [
+        "requires-python"
+      ],
+      "enabled": false
     }
   ]
 }
