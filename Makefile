@@ -2,7 +2,7 @@
 # Makefile — danielpetty.com Fediverse Stack Management
 # ==============================================================================
 
-.PHONY: help up down restart logs status test test-alerts test-gallery-page test-gallery-tiler lint dashboards dashboards-check backup clean
+.PHONY: help up down restart logs status test test-alerts test-gallery-page test-gallery-tiler lint k8s-policy dashboards dashboards-check backup clean
 
 help:
 	@echo "Available commands for danielpetty.com:"
@@ -16,6 +16,7 @@ help:
 	@echo "  make test-gallery-page  - Test the logic of the gallery page with Node"
 	@echo "  make test-gallery-tiler - Test the gallery tiler in the Pixelfed image"
 	@echo "  make lint            - Run Ruff linter on Python services"
+	@echo "  make k8s-policy      - Test the Rego policies of policy/ and check the render of k8s/ with conftest"
 	@echo "  make dashboards      - Regenerate Grafana dashboards and SLO rules"
 	@echo "  make dashboards-check - Check generated dashboards and SLO rules for drift"
 	@echo "  make backup          - Dump databases and archive persistent state"
@@ -60,6 +61,16 @@ test-gallery-tiler:
 
 lint:
 	uv run --directory services/event-stream --extra dev ruff check .
+
+# conftest reads each object of the kustomize build of k8s/ as one input. Each policy of policy/ has
+# its own package: without --all-namespaces, conftest reads only the package main, finds no rule and
+# passes. With pipefail, a failed build fails the target.
+k8s-policy: SHELL := /bin/bash
+k8s-policy: .SHELLFLAGS := -o pipefail -c
+k8s-policy:
+	conftest fmt --check policy
+	conftest verify -p policy
+	kustomize build k8s | conftest test --all-namespaces --parser yaml -p policy -
 
 backup:
 	./scripts/backup.sh
