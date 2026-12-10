@@ -62,15 +62,16 @@ test-gallery-tiler:
 lint:
 	uv run --directory services/event-stream --extra dev ruff check .
 
-# conftest reads each object of the kustomize build of k8s/ as one input. Each policy of policy/ has
-# its own package: without --all-namespaces, conftest reads only the package main, finds no rule and
-# passes. With pipefail, a failed build fails the target.
+# With --combine, conftest reads the kustomize build of k8s/ as one input, so a policy sees each
+# object that a reference names. Each policy of policy/ has its own package: without
+# --all-namespaces, conftest reads only the package main, finds no rule and passes. With pipefail, a
+# failed build fails the target.
 k8s-policy: SHELL := /bin/bash
 k8s-policy: .SHELLFLAGS := -o pipefail -c
 k8s-policy:
 	conftest fmt --check policy
 	conftest verify -p policy
-	kustomize build k8s | conftest test --all-namespaces --parser yaml -p policy -
+	kustomize build k8s | conftest test --combine --all-namespaces --parser yaml -p policy -
 
 backup:
 	./scripts/backup.sh

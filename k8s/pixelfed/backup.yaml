@@ -67,7 +67,8 @@ spec:
 # object store only at its next policy sync, so the first start of a pod with no wait fails. The
 # init container runs in the pod, so it ends only when the policy admits the pod. After 300 s it
 # exits 1, and the kubelet starts it again. It runs as the user of the pod. `make k8s-policy` fails
-# when a K8up PodConfig sets no init container (policy/backup.rego).
+# when a K8up PodConfig sets no init container `wait-for-object-store`, or when a K8up job reads no
+# PodConfig of the render (policy/backup.rego).
 apiVersion: k8up.io/v1
 kind: PodConfig
 metadata:

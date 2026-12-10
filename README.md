@@ -374,7 +374,7 @@ The database and the media volume go to the bucket `backups-danielpetty-com-pixe
 
 The Valkey claim and the database claim have no K8up annotation, because a file copy of a running database is not consistent. The Job `pixelfed-setup` applies the migrations at each new Pixelfed version, and a migration only goes forward: a bad migration needs the database restore below.
 
-- **Wait for the store**: Each K8up pod starts with the init container `wait-for-object-store` of `PodConfig` `pixelfed-backup`. It waits up to 300 s for TCP 8333 of the object store, because the network policy admits a new pod only at its next sync and restic stops on the first refused connection. `make k8s-policy` fails when a K8up `PodConfig` sets no init container, or when a K8up job reads no `PodConfig`.
+- **Wait for the store**: Each K8up pod starts with the init container `wait-for-object-store` of `PodConfig` `pixelfed-backup`. It waits up to 300 s for TCP 8333 of the object store. The network policy admits a new pod only at its next sync, and restic stops on the first refused connection. `make k8s-policy` fails when a K8up `PodConfig` sets no init container `wait-for-object-store`. It also fails when a K8up job reads no `PodConfig`, or names a `PodConfig` that the render does not hold in its namespace.
 - **Restic password**: The cluster makes Secret `backup-restic` one time (`k8s/pixelfed/secrets.yaml`). A person keeps a copy of its `password` outside the cluster and the workstation, next to the offline copy of `APP_KEY`. A restic repository cannot be read without it.
 - **Check**: `kubectl -n danielpetty-com-pixelfed get backups.postgresql.cnpg.io` lists a base backup in phase `completed` that is less than 26 hours old, and `kubectl -n danielpetty-com-pixelfed get backups.k8up.io` lists a completed media backup of the same age. The condition `ContinuousArchiving` of the Cluster is `True` also for a Cluster with no archive, so it proves nothing alone: the `Backup` list, and a first and a last archived WAL in `kubectl cnpg status pixelfed-db -n danielpetty-com-pixelfed`, prove the archive.
 
@@ -471,7 +471,7 @@ Check the layout of the restored files, and compare the file count with the live
 
 The workflow `CI Quality Gate` (`.github/workflows/ci.yml`) runs for each pull request into `main`, each push to `main` and each manual run. The job `CI gate` gives one result for the workflow: it fails when a job of the workflow fails or is cancelled. `github/repository.yaml` declares it as a required check of `main`.
 
-The K8s checks include `scripts/test-alerts.sh` and `make k8s-policy`. `make k8s-policy` unit-tests the Rego policies of `policy/` with `conftest verify`, and then checks each object of `kustomize build k8s` with `conftest test`.
+The K8s checks include `scripts/test-alerts.sh` and `make k8s-policy`. `make k8s-policy` unit-tests the Rego policies of `policy/` with `conftest verify`, and then checks `kustomize build k8s` as one input with `conftest test --combine`.
 
 A push to `main` skips the K8s, Docker Compose and gallery page checks. A branch that is behind `main` can merge, so two pull requests can break `main` together. The next run of a pull request shows such a break. Argo CD synchronizes `k8s/` from `main` without that run. A manual run on `main` does each check at once, and it also publishes the image.
 
