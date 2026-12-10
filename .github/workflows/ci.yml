@@ -48,6 +48,7 @@ jobs:
         k8s/pixelfed/pixelfed-rules.yaml
       check-targets: |
         scripts/test-alerts.sh 2
+        k8s-policy 4
       trivy-ignorefile: .trivyignore.yaml
 
   test-event-stream:
