@@ -13,7 +13,7 @@ resources:
   - secrets.yaml
 
 components:
-  - https://github.com/dan-petty/infra//k8s/components/monitoring-scrape?ref=v0.38.1
+  - https://github.com/dan-petty/infra//k8s/components/monitoring-scrape?ref=v0.39.0
 
 images:
   - name: ghcr.io/dan-petty/danielpetty.com/event-stream
