@@ -1,0 +1,17 @@
+# Design
+
+## Decisions
+
+- **The wait is an init container of the PodConfig.** K8up merges the pod spec of `PodConfig` `pixelfed-backup` into each backup, check and prune pod, so one init container covers each job of Schedule `pixelfed-storage`. The init container has the address of the pod, so it ends only when the network policy admits the pod. This is the pattern of `wait-for-object-store` in `k8s/monitoring/pyroscope-values.yaml` of dan-petty/homelab, with the same script and the same 300 s limit.
+- **The image is the busybox pin of this repository.** The init containers of `k8s/pixelfed/deployment.yaml` and `k8s/pixelfed/job.yaml` use `docker.io/library/busybox:1.38` at the same digest, so Renovate updates all of them in one pull request. The requests and limits are those of the other init containers of this repository.
+- **The init container sets no user.** The PodConfig sets `runAsNonRoot`, `runAsUser: 33` and `runAsGroup: 33` on the pod, so the init container runs as user 33. The container sets `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true` and drops all capabilities, so the pod meets the Pod Security level `restricted` that the namespace warns on.
+- **A policy keeps the wait.** The cause is outside this repository: the policy sync of kube-router and the single dial of restic. So `policy/backup.rego` fails when a K8up pod can start with no wait: a `PodConfig` with no init container, a job of a `Schedule` with no `podConfigRef` on the job or on the Schedule, and a one-off `Archive`, `Backup`, `Check`, `Prune` or `Restore` with no `podConfigRef`. The rule holds no value of a file of this repository. It reads each object of the render of `k8s/`, the root that Argo CD applies.
+- **CI runs the policy in the job Repository checks.** The reusable workflow `k8s-validate.yml` of dan-petty/github-workflows v0.11.1 has no conftest step, but its input `check-targets` runs a make target in the devtools image, which holds conftest and kustomize. The line `k8s-policy 4` gives the target 4 min. A local run took 91 s, most of it for the remote components of dan-petty/infra.
+- **The target pipes the render into conftest.** `kustomize build k8s | conftest test ... -` runs in bash with `pipefail`, so a failed build fails the target. The target writes no temporary file.
+
+## Rejected alternatives
+
+- **Admit TCP 8333 from an `ipBlock` of the pod range** (option A2 of dan-petty/homelab#1205). This removes the delay, but it admits each pod of the cluster to the S3 port and removes the namespace perimeter of the label `backup-client`. The policy is in dan-petty/homelab, not in this repository.
+- **A retry in K8up or restic.** K8up v2.16.1 runs restic `init` one time at the start of the pod (`unable to start k8up: failed to initialise the restic repository`), and the PodConfig and the Schedule have no field for a retry. The kubelet restart is the only retry now, and it is the failure that this change removes.
+- **The homelab policy as it is.** The policy of dan-petty/homelab reads the Argo CD Applications of that repository through its package `shared.argocd`. This repository has no Applications, so the policy here reads each object of `kustomize build k8s`.
+- **Render only `k8s/pixelfed`.** That root holds the only K8up objects now, but #33 adds a K8up backup to `k8s/event-stream`. The root `k8s` holds both, and it is the root that Argo CD applies.
