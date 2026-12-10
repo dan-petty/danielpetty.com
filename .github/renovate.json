@@ -1,9 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Renovate opens the dependency update pull requests of danielpetty.com. The shared preset renovate/base of dan-petty/infra sets the schedule, the groups, the labels, the reviewers and the automerge of each update after all checks pass. Its default managers find each pin of this repository: the actions in .github/workflows, the images in docker-compose.yml and services/event-stream/Dockerfile, the devcontainer, and the pyproject.toml and uv.lock of services/event-stream.",
+  "description": "Renovate opens the dependency update pull requests of danielpetty.com. The shared preset renovate/base of dan-petty/github-workflows sets the schedule, the groups, the labels, the reviewers and GitHub native auto-merge of each update after all required checks pass. Its default managers find each pin of this repository: the actions in .github/workflows, the images in docker-compose.yml and services/event-stream/Dockerfile, the devcontainer, and the pyproject.toml and uv.lock of services/event-stream.",
   "extends": [
-    "github>dan-petty/infra//renovate/base",
-    "github>dan-petty/infra//renovate/k8s"
+    "github>dan-petty/github-workflows//renovate/base",
+    "github>dan-petty/github-workflows//renovate/k8s"
   ],
   "packageRules": [
     {
