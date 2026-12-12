@@ -36,7 +36,7 @@ jobs:
     if: github.event_name != 'push'
     permissions:
       contents: read
-    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@777eeab544932b0c47830c143d0649c141cedbf5 # v0.12.0
+    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@d08ad2f21f5d307459533f359e69778e20a90a2c # v0.13.0
     with:
       kustomize-roots: |
         k8s
