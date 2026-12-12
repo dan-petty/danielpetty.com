@@ -2,6 +2,7 @@
 uid = "event-stream"
 title = "Event Stream"
 description = "Personal activity stream and WebFinger endpoint for danielpetty.com."
+repo = "danielpetty.com"
 namespace = "danielpetty-com"
 workload = "event-stream"
 slo_target = "0.995"
