@@ -36,6 +36,22 @@
   "editable": false,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
+  "links": [
+    {
+      "asDropdown": true,
+      "icon": "",
+      "includeVars": true,
+      "keepTime": true,
+      "placement": "inControlsMenu",
+      "tags": [
+        "danielpetty.com"
+      ],
+      "targetBlank": false,
+      "title": "danielpetty.com dashboards",
+      "tooltip": "",
+      "type": "dashboards"
+    }
+  ],
   "panels": [
     {
       "collapsed": false,
@@ -1728,6 +1744,8 @@
   "refresh": "1m",
   "schemaVersion": 42,
   "tags": [
+    "danielpetty.com",
+    "slo",
     "sre",
     "service",
     "generated"

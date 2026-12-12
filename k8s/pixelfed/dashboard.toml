@@ -2,6 +2,7 @@
 uid = "pixelfed"
 title = "Pixelfed"
 description = "Federated photography portfolio and gallery for danielpetty.com."
+repo = "danielpetty.com"
 namespace = "danielpetty-com-pixelfed"
 workload = "pixelfed-web"
 slo_target = "0.995"
