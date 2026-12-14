@@ -1,0 +1,31 @@
+name: Pre-commit
+
+# The pre-commit hooks of .pre-commit-config.yaml on each pull request into main, so a person, an
+# agent and CI run the same hooks. The reusable workflow pre-commit.yml of
+# dan-petty/github-workflows runs `pre-commit run --all-files` in the devtools image. A newer run of
+# the same pull request cancels the older one. The input runs-on takes the repository variable
+# RUNNER. When it is not set, the check runs on ubuntu-26.04.
+# The caller pins the commit of the release tag of dan-petty/github-workflows that rendered this
+# file, with the tag in a comment: the form of a digest pin of the github-actions manager of
+# Renovate. Only `copier update` changes both: Renovate leaves this pin to the template.
+on:
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  pre-commit:
+    name: Pre-commit
+    # The pin of a long tag can be longer than 120 characters.
+    # yamllint disable-line rule:line-length
+    uses: dan-petty/github-workflows/.github/workflows/pre-commit.yml@6cd17e5fc9017a9ff7bbe18c362bb2b3d9868093 # v0.18.0
+    permissions:
+      contents: read # Check out the repository.
+    with:
+      runs-on: ${{ vars.RUNNER }}
