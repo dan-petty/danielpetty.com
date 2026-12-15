@@ -1,0 +1,39 @@
+name: Pages
+
+# Build and deploy Vue 3, Hummingbird, and OpenUI documentation to GitHub Pages on push to main
+# and manual dispatch, via dan-petty/github-workflows.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "README.md"
+      - "ARCHITECTURE.md"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "CHANGELOG.md"
+      - "docs/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  pages:
+    name: Pages
+    # The pin of a long tag can be longer than 120 characters.
+    # yamllint disable-line rule:line-length
+    uses: dan-petty/github-workflows/.github/workflows/pages.yml@ee8a230fc21f739be059384a071b89fcae6d82e4 # v0.22.0
+    permissions:
+      contents: read # Check out the repository.
+      pages: write # Deploy the built site to GitHub Pages.
+      id-token: write # Authenticate the Pages deployment via OIDC.
+    with:
+      deploy: true
+      project-review-url: ${{ vars.PROJECT_REVIEW_URL }}
+      runs-on: ${{ vars.RUNNER }}
+      container: ${{ vars.RUNNER == '' }}
