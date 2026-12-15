@@ -1,9 +1,10 @@
 # Copier writes this file. Change an answer with `copier update --data <question>=<answer>`, not here.
-_commit: v0.18.2
+_commit: v0.22.0
 _src_path: https://github.com/dan-petty/github-workflows.git
 code_coverage: false
 code_owner: '@dan-petty'
 extra_labels: {}
+pages_workflow: true
 release_flow: false
 required_checks: CI gate
 scope_descriptions:
