@@ -71,3 +71,10 @@ The database pods and the K8up job pods SHALL have egress to namespace `object-s
 - **WHEN** the same unit tests run
 - **THEN** a `Schedule` job and a one-off `Backup` get a deny when they read no `podConfigRef`, or when their reference names a `PodConfig` that is missing or in another namespace
 - **AND** a job `podConfigRef` with an empty name gets a deny under a valid `Schedule` reference, and a job with a null `podConfigRef` reads the reference of the `Schedule`
+
+### Requirement: The media backup leaves out lost+found
+`PodConfig` `pixelfed-backup` SHALL give the container `k8up` the variable `RESTIC_EXCLUDE` with the value `/data/*/lost+found`, so restic leaves out the `lost+found` at the root of each claim and no other path.
+
+#### Scenario: A media backup finishes with no error
+- **WHEN** an agent reads the `backup finished` line of the first backup of namespace `danielpetty-com-pixelfed` after the sync
+- **THEN** the line holds `"errors": 0`

@@ -61,6 +61,11 @@ spec:
 # file that it could not read as a success (restic exit code 3), so the user must match. No fsGroup:
 # with fsGroup, the kubelet would change the group of each file of the live claim.
 #
+# The root of an ext4 volume holds `lost+found`, which only root can read, so restic counts it as
+# an error of the backup. It holds no data of a workload, so the PodConfig leaves it out with
+# `RESTIC_EXCLUDE`, which K8up gives to restic as `--exclude`. The job reads each claim at
+# /data/<claim> (#310).
+#
 # The init container `wait-for-object-store` waits for the S3 port of the object store before restic
 # dials it (#252). restic dials the port one time at the start of each backup, check and prune pod,
 # and stops on the first refusal. kube-router admits a new pod as a source of the S3 rule of the
@@ -116,6 +121,10 @@ spec:
       containers:
         # K8up sets the name, the image and the command of the container.
         - name: k8up
+          # Leaves out the lost+found at the root of each volume (see above).
+          env:
+            - name: RESTIC_EXCLUDE
+              value: /data/*/lost+found
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
