@@ -1,0 +1,345 @@
+# The monthly restore test of the Barman Cloud backup of the CloudNativePG Cluster `pixelfed-db`
+# (#224). The CronJob `pixelfed-db-restore-test` runs restore-database.py: the program recovers a
+# scratch Cluster `pixelfed-db-restore` from the ObjectStore of the source (`bootstrap.recovery` with
+# `externalClusters[].plugin`, the template `cluster.json`), waits until it is Ready, runs one query
+# for a known row in a check pod with `psql`, and deletes the check pod, the scratch Cluster and its
+# claim. A Job that ends Failed keeps the last successful time of the CronJob, and the alert
+# BackupRestoreTestStale of dan-petty/homelab reads that time. The alert selects the CronJob by the
+# ending `-restore-test`. `make k8s-policy` fails for an ObjectStore with no CronJob of this name, and
+# for a template with a plugin that sets `isWALArchiver: true` (policy/restore_test.rego): the scratch
+# Cluster reads the ObjectStore only through `externalClusters`, so it archives no WAL and writes
+# nothing to the ObjectStore of its source.
+#
+# The scratch Cluster is in the namespace of the source, because the ObjectStore reads the Secret of
+# its own namespace. It has one instance, the class `local-path` (its volume goes with its claim), the
+# superuser Secret that the operator writes (the program reads no password), and the image of the
+# source Cluster, which the program reads from it.
+#
+# The ServiceAccount can create a Cluster and a pod, and read and delete only the two scratch
+# objects by name. It can read the image name of the Cluster under test and list claims, to check
+# that no scratch claim stays. It reads no Secret. The Cluster of the test is owned by the pod of
+# the Job, so Kubernetes deletes it with that pod if the program cannot run its cleanup.
+#
+# The time is UTC: the day 9 of the month at 07:30, after the volume test of the day 1
+# (k8up-cronjob.yaml). The alert fires after 35 days.
+---
+# The known row is a user of Pixelfed.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: restore-test
+  namespace: danielpetty-com-pixelfed
+  labels:
+    app.kubernetes.io/part-of: pixelfed
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: restore-test
+  namespace: danielpetty-com-pixelfed
+  labels:
+    app.kubernetes.io/part-of: pixelfed
+rules:
+  # A Cluster cannot be created by name, so `create` names no object.
+  - apiGroups:
+      - postgresql.cnpg.io
+    resources:
+      - clusters
+    verbs:
+      - create
+  - apiGroups:
+      - postgresql.cnpg.io
+    resources:
+      - clusters
+    resourceNames:
+      - pixelfed-db-restore
+    verbs:
+      - get
+      - delete
+  # The program reads the image name of the Cluster under test, and changes nothing of it.
+  - apiGroups:
+      - postgresql.cnpg.io
+    resources:
+      - clusters
+    resourceNames:
+      - pixelfed-db
+    verbs:
+      - get
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    verbs:
+      - create
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    resourceNames:
+      - pixelfed-db-restore-check
+    verbs:
+      - get
+      - delete
+  - apiGroups:
+      - ""
+    resources:
+      - pods/log
+    resourceNames:
+      - pixelfed-db-restore-check
+    verbs:
+      - get
+  # The program lists the claims of the scratch Cluster after its deletion.
+  - apiGroups:
+      - ""
+    resources:
+      - persistentvolumeclaims
+    verbs:
+      - list
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: restore-test
+  namespace: danielpetty-com-pixelfed
+  labels:
+    app.kubernetes.io/part-of: pixelfed
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: restore-test
+subjects:
+  - kind: ServiceAccount
+    name: restore-test
+    namespace: danielpetty-com-pixelfed
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pixelfed-db-restore-test
+  namespace: danielpetty-com-pixelfed
+  labels:
+    app.kubernetes.io/name: pixelfed-db-restore-test
+    app.kubernetes.io/component: restore-test
+    app.kubernetes.io/part-of: pixelfed
+  annotations:
+    ignore-check.kube-linter.io/no-liveness-probe: >-
+      The container runs to the end and serves no traffic, and the deadline of the Job ends a hung run.
+    ignore-check.kube-linter.io/no-readiness-probe: The container serves no traffic.
+spec:
+  schedule: "30 7 9 * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 86400
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pixelfed-db-restore-test
+        app.kubernetes.io/component: restore-test
+        app.kubernetes.io/part-of: pixelfed
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 4500
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: pixelfed-db-restore-test
+            app.kubernetes.io/component: restore-test
+            app.kubernetes.io/part-of: pixelfed
+        spec:
+          restartPolicy: Never
+          serviceAccountName: restore-test
+          # The program calls the API server with this token.
+          automountServiceAccountToken: true
+          # The program deletes its scratch objects on SIGTERM, which the deadline sends.
+          terminationGracePeriodSeconds: 600
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: restore-test
+              image: docker.io/library/python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
+              imagePullPolicy: IfNotPresent
+              command:
+                - python3
+                - /scripts/restore-database.py
+              env:
+                - name: NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+                - name: POD_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.name
+                - name: POD_UID
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.uid
+                - name: SOURCE_CLUSTER
+                  value: pixelfed-db
+                - name: TEMPLATE
+                  value: /scripts/cluster.json
+                - name: CHECK_DATABASE
+                  value: pixelfed
+                - name: CHECK_SQL
+                  value: 'SELECT count(*) FROM users'
+                - name: CHECK_MIN
+                  value: "1"
+                - name: CLUSTER_TIMEOUT
+                  value: "2400"
+                - name: CHECK_TIMEOUT
+                  value: "300"
+                - name: CLEANUP_TIMEOUT
+                  value: "600"
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: restore-database
+---
+# The program and the check pod reach CoreDNS, the API server (the `kubernetes` Service resolves to
+# the address of a node, which no pod selector names, so the peer is an ipBlock with the metadata
+# address excluded, as k8s/pixelfed/networkpolicy.yaml does) and the scratch Cluster on 5432.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pixelfed-db-restore-test-egress
+  namespace: danielpetty-com-pixelfed
+  labels:
+    app.kubernetes.io/part-of: pixelfed
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          - pixelfed-db-restore-test
+          - pixelfed-db-restore-check
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.169.254/32
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 6443
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: pixelfed-db-restore
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+# The scratch Cluster: the operator reads its status (8000) and runs SQL (5432), the check pod runs
+# one query (5432), and the instance manager reaches CoreDNS, the API server and the object store
+# (the plugin reads the backups on 8333). Nothing else reaches it or leaves it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pixelfed-db-restore-perimeter-ingress
+  namespace: danielpetty-com-pixelfed
+  labels:
+    app.kubernetes.io/part-of: pixelfed
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: pixelfed-db-restore
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cnpg-system
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 5432
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: pixelfed-db-restore-check
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pixelfed-db-restore-perimeter-egress
+  namespace: danielpetty-com-pixelfed
+  labels:
+    app.kubernetes.io/part-of: pixelfed
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: pixelfed-db-restore
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.169.254/32
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 6443
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: object-store
+      ports:
+        - protocol: TCP
+          port: 8333

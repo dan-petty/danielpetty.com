@@ -16,7 +16,7 @@ help:
 	@echo "  make test-gallery-page  - Test the logic of the gallery page with Node"
 	@echo "  make test-gallery-tiler - Test the gallery tiler in the Pixelfed image"
 	@echo "  make lint            - Run Ruff linter on Python services"
-	@echo "  make k8s-policy      - Test the Rego policies of policy/ and check the render of k8s/ with conftest"
+	@echo "  make k8s-policy      - Test the Rego policies of policy/ and check the render of k8s/ with conftest, unit-test the restore test programs"
 	@echo "  make dashboards      - Regenerate Grafana dashboards and SLO rules"
 	@echo "  make dashboards-check - Check generated dashboards and SLO rules for drift"
 	@echo "  make backup          - Dump databases and archive persistent state"
@@ -72,6 +72,7 @@ k8s-policy:
 	conftest fmt --check policy
 	conftest verify -p policy
 	kustomize build k8s | conftest test --combine --all-namespaces --parser yaml -p policy -
+	python3 -m unittest discover -s k8s/backup/restore-test -p 'test_*.py'
 
 backup:
 	./scripts/backup.sh

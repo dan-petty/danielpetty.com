@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - event-stream
   - pixelfed
+  - backup/restore-test
 
 # Each host comes from one ConfigMap in each namespace: event-stream and pixelfed-host. Argo CD applies
 # the patches of the environment before these replacements, so a patch of the ConfigMap changes
