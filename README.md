@@ -464,6 +464,7 @@ Two monthly CronJobs in namespace `danielpetty-com-pixelfed` prove that each bac
 
 - **Volume test.** `restore-volume.py` restores the newest snapshot with `restic restore --verify` into an `emptyDir`, compares each restored file with `restic ls`, reads the largest file and checks the known record. It runs no `backup`, `forget`, `prune` or `unlock`, and it mounts no claim.
 - **Database test.** `restore-database.py` creates the scratch Cluster `pixelfed-db-restore` with `bootstrap.recovery` and no WAL archiver, runs one `psql` query in a check pod, and deletes the check pod, the scratch Cluster and its claim. The scratch Cluster writes nothing to `ObjectStore` `pixelfed-db-store`: `make k8s-policy` fails for a template with `isWALArchiver: true`.
+- **API access.** The database test needs a Role and a RoleBinding for ServiceAccount `restore-test`. The AppProject of the tenant refuses both, so the admin side holds them (dan-petty/homelab, `k8s/backup/restore-test/`), and `make k8s-policy` fails when the render holds a `Role` or a `RoleBinding`. The volume test calls no API.
 - **Parity.** `make k8s-policy` fails when a `Schedule` has no CronJob `k8up-restore-test`, when an `ObjectStore` has no CronJob `<cluster>-restore-test`, or when a test CronJob is suspended.
 - **Run one test by hand.** `kubectl -n danielpetty-com-pixelfed create job --from=cronjob/<name> <name>-manual`, then `kubectl -n danielpetty-com-pixelfed logs -f job/<name>-manual`. Delete the Job afterwards.
 

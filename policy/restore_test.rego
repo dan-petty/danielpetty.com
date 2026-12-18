@@ -9,7 +9,9 @@
 # - a test CronJob is not suspended;
 # - a ConfigMap value that holds a CloudNativePG Cluster (the scratch Cluster template of a database
 #   test) sets no plugin with `isWALArchiver: true`, in `plugins` or in an external Cluster, so the
-#   scratch Cluster writes no WAL to the ObjectStore of its source.
+#   scratch Cluster writes no WAL to the ObjectStore of its source;
+# - the render holds no Role or RoleBinding: the AppProject of the tenant refuses them, so Argo CD
+#   cannot sync the render. The admin side grants the API access of a test (dan-petty/homelab).
 # `make k8s-policy` gives this policy the render of k8s/ as one input with `conftest test --combine`:
 # a list with one entry {path, contents} for each object.
 package restore_test
@@ -70,6 +72,12 @@ deny contains msg if {
 	key := sprintf("%s/%s", [namespace(need.source), need.cron_job])
 	not cron_jobs[key]
 	msg := sprintf("%s %s has no CronJob %s in its namespace, so no monthly restore test proves its backup", [need.kind, name(need.source), need.cron_job])
+}
+
+deny contains msg if {
+	some kind in {"Role", "RoleBinding"}
+	some obj in of_kind("rbac.authorization.k8s.io", kind)
+	msg := sprintf("%s %s is not allowed: the AppProject of the tenant refuses it, so the admin side grants this access", [kind, name(obj)])
 }
 
 deny contains msg if {

@@ -103,3 +103,10 @@ Namespace `danielpetty-com-pixelfed` SHALL hold the CronJob `pixelfed-db-restore
 #### Scenario: The policy runs
 - **WHEN** an agent runs `make k8s-policy`
 - **THEN** the unit tests and the check of the render pass
+
+### Requirement: The tenant ships no Role or RoleBinding
+The render of `k8s/` SHALL hold no `Role` and no `RoleBinding`, because the AppProject of the tenant refuses them. The admin side SHALL grant the API access of the restore tests.
+
+#### Scenario: The render holds a Role
+- **WHEN** an agent runs `make k8s-policy` on a render that holds a `Role`
+- **THEN** the policy fails and names the Role
