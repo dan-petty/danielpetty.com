@@ -70,3 +70,17 @@ test_a_scratch_template_without_a_wal_archiver_passes if {
 test_a_scratch_template_with_a_wal_archiver_fails if {
 	has_message([template({"name": "barman-cloud.cloudnative-pg.io", "isWALArchiver": true})], "scratch Cluster app-db-restore sets a plugin with isWALArchiver: true")
 }
+
+# The tenant AppProject refuses Role and RoleBinding, and the chart service-tenant forbids them in
+# extraKinds (dan-petty/infra). The admin side grants the API access of a restore test.
+test_a_role_fails if {
+	has_message([{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "Role", "metadata": {"name": "restore-test", "namespace": "app"}}], "Role app/restore-test")
+}
+
+test_a_role_binding_fails if {
+	has_message([{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": {"name": "restore-test", "namespace": "app"}}], "RoleBinding app/restore-test")
+}
+
+test_a_service_account_passes if {
+	failures([{"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": "restore-test", "namespace": "app"}}]) == set()
+}
