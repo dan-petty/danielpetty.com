@@ -1,0 +1,64 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Cluster",
+  "metadata": {
+    "name": "pixelfed-db-restore",
+    "labels": {
+      "app.kubernetes.io/name": "pixelfed-db-restore",
+      "app.kubernetes.io/component": "restore-scratch",
+      "app.kubernetes.io/part-of": "devops-cli-stack"
+    }
+  },
+  "spec": {
+    "instances": 1,
+    "affinity": {
+      "nodeAffinity": {
+        "requiredDuringSchedulingIgnoredDuringExecution": {
+          "nodeSelectorTerms": [
+            {
+              "matchExpressions": [
+                {
+                  "key": "node-role.kubernetes.io/control-plane",
+                  "operator": "DoesNotExist"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "storage": {
+      "storageClass": "local-path",
+      "size": "10Gi"
+    },
+    "enableSuperuserAccess": true,
+    "bootstrap": {
+      "recovery": {
+        "source": "source",
+        "database": "pixelfed",
+        "owner": "pixelfed"
+      }
+    },
+    "externalClusters": [
+      {
+        "name": "source",
+        "plugin": {
+          "name": "barman-cloud.cloudnative-pg.io",
+          "parameters": {
+            "barmanObjectName": "pixelfed-db-store",
+            "serverName": "pixelfed-db"
+          }
+        }
+      }
+    ],
+    "resources": {
+      "requests": {
+        "cpu": "100m",
+        "memory": "256Mi"
+      },
+      "limits": {
+        "memory": "1Gi"
+      }
+    }
+  }
+}

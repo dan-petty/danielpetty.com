@@ -453,6 +453,20 @@ Check the layout of the restored files, and compare the file count with the live
 
 ---
 
+#### Restore Tests
+
+Two monthly CronJobs in namespace `danielpetty-com-pixelfed` prove that each backup restores (`k8s/backup/restore-test/`). A Job that ends Failed keeps the last successful time of its CronJob, and the alert `BackupRestoreTestStale` of dan-petty/homelab fires 35 days after the last pass. The alert selects the CronJobs by the ending `-restore-test`, so the names are fixed.
+
+| CronJob | Source | Runs (UTC) | Known record |
+| :--- | :--- | :--- | :--- |
+| `k8up-restore-test` | `Schedule` `pixelfed-storage` | Day 1, 06:30 | The file `/data/pixelfed-storage/oauth-private.key` restores and is not empty |
+| `pixelfed-db-restore-test` | `ObjectStore` `pixelfed-db-store` | Day 9, 07:30 | One or more rows in `users` of database `pixelfed` |
+
+- **Volume test.** `restore-volume.py` restores the newest snapshot with `restic restore --verify` into an `emptyDir`, compares each restored file with `restic ls`, reads the largest file and checks the known record. It runs no `backup`, `forget`, `prune` or `unlock`, and it mounts no claim.
+- **Database test.** `restore-database.py` creates the scratch Cluster `pixelfed-db-restore` with `bootstrap.recovery` and no WAL archiver, runs one `psql` query in a check pod, and deletes the check pod, the scratch Cluster and its claim. The scratch Cluster writes nothing to `ObjectStore` `pixelfed-db-store`: `make k8s-policy` fails for a template with `isWALArchiver: true`.
+- **Parity.** `make k8s-policy` fails when a `Schedule` has no CronJob `k8up-restore-test`, when an `ObjectStore` has no CronJob `<cluster>-restore-test`, or when a test CronJob is suspended.
+- **Run one test by hand.** `kubectl -n danielpetty-com-pixelfed create job --from=cronjob/<name> <name>-manual`, then `kubectl -n danielpetty-com-pixelfed logs -f job/<name>-manual`. Delete the Job afterwards.
+
 ## Operational Runbook
 
 | Action | Command |

@@ -1,4 +1,12 @@
 # The written judgments of the trivy config scan of the K8s renders (SECURITY.md):
 # The render step writes each object to its own file <n>-kustomize-<root>/<namespace>/<kind>-<name>.yaml
 # (scripts/k8s-validate.sh).
-misconfigurations: []
+misconfigurations:
+  - id: KSV-0109
+    paths:
+      - "*/danielpetty-com-pixelfed/ConfigMap-restore-database-*.yaml"
+    statement: >-
+      False positive (dan-petty/danielpetty.com#224). The ConfigMap holds the Python program
+      restore-database.py, and trivy reads the word token of its API client code (the
+      attribute self.token, which holds the ServiceAccount token that the pod reads at run time) as a
+      stored secret. The ConfigMap holds no secret value.
