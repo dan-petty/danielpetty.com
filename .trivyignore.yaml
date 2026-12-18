@@ -8,5 +8,6 @@ misconfigurations:
     statement: >-
       False positive (dan-petty/danielpetty.com#224). The ConfigMap holds the Python program
       restore-database.py, and trivy reads the word token of its API client code (the field
-      self.token, which holds the path of the mounted ServiceAccount token) as a stored secret.
+      attribute self.token, which holds the ServiceAccount token that the pod reads at run time) as a
+      stored secret.
       The ConfigMap holds no secret value.
