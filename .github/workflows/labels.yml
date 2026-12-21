@@ -22,7 +22,7 @@ permissions: {}
 jobs:
   labels:
     name: Labels
-    uses: dan-petty/github-workflows/.github/workflows/labels.yml@101c8e4f4ac225636c0fe7e2a74a28272688d71f # v0.22.9
+    uses: dan-petty/github-workflows/.github/workflows/labels.yml@6ea0061dd6bf574a1525d1312b6a51d5385427fc # v0.22.10
     permissions:
       contents: read # Read the file .github/labels.yml through the API.
       issues: write # Create and update the labels.
