@@ -1,0 +1,29 @@
+# Tasks
+
+## 1. Move `pixelfed-db` to the 18.7 trixie digest
+
+Kind: manifests. Reads: `k8s/pixelfed/cluster.yaml`, `k8s/pixelfed/kustomization.yaml`. Changes: `k8s/pixelfed/cluster.yaml`.
+
+- [x] 1.1 Before changing the manifest, run the read-only collation query `kubectl exec -n danielpetty-com-pixelfed pixelfed-db-1 -- psql -U pixelfed -d pixelfed -Atc "SELECT datcollate FROM pg_database WHERE datname='pixelfed'"` and confirm it prints `C`, and run `kubectl -n danielpetty-com-pixelfed get backups.postgresql.cnpg.io` and confirm a base backup in phase `completed` is less than 26 hours old. When the query prints another value or no recent backup exists, stop, post the output on #337 and make no image change. Then set `spec.imageName` of Cluster `pixelfed-db` in `k8s/pixelfed/cluster.yaml` to `ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie@sha256:4c7059a6c3e560e40347075e8a929c6a62aa3ca87daa0b7d53129f90212de6d5`, and run no reindex.
+  - Verification: `$ kubectl kustomize k8s/pixelfed | grep -c 'imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie@sha256:4c7059a6c3e560e40347075e8a929c6a62aa3ca87daa0b7d53129f90212de6d5'` prints 1, and `$ kubectl kustomize k8s/pixelfed | grep -c 'imageName: ghcr.io/cloudnative-pg/postgresql:18.6'` prints 0
+
+## 2. Read the Pixelfed findings and move the pin or record the risk
+
+Kind: manifests. Reads: `k8s/pixelfed/kustomization.yaml`, `k8s/pixelfed/deployment.yaml`, `k8s/pixelfed/gallery/cronjob.yaml`, `k8s/pixelfed/job.yaml`, `.trivyignore.yaml`. Changes: `k8s/pixelfed/kustomization.yaml`, `.trivyignore.yaml`.
+
+- [x] 2.1 Read the live vulnerability reports with `kubectl get vulnerabilityreports -n danielpetty-com-pixelfed -o json | jq -r '.items[] | .metadata.name as $report | .report.vulnerabilities[] | select(.severity == "CRITICAL") | select(.fixedVersion != null and .fixedVersion != "") | [$report, .vulnerabilityID, .resource, .installedVersion, .fixedVersion] | @tsv'` and record the 3 CRITICAL findings with a fixed version for `ghcr.io/jippi/docker-pixelfed`. List the published releases with `skopeo list-tags docker://ghcr.io/jippi/docker-pixelfed`, scan each candidate release with `trivy image --severity CRITICAL --ignore-unfixed --quiet ghcr.io/jippi/docker-pixelfed:<tag>`, and read the digest of a candidate with `skopeo inspect docker://ghcr.io/jippi/docker-pixelfed:<tag> | jq -r .Digest`. Choose the newest release with no fixed CRITICAL finding whose image keeps the Apache/PHP variant that the current configuration volumes and entrypoint expect.
+- [x] 2.2 Apply exactly one outcome of task 2.1. When a release holds the fix, set `images[].newTag` of `ghcr.io/jippi/docker-pixelfed` in `k8s/pixelfed/kustomization.yaml` to `<the selected release tag>@sha256:<its digest>` and leave the raw `image:` lines of `deployment.yaml`, `gallery/cronjob.yaml` and `job.yaml` unchanged. When no release holds the fix, add one entry about each CRITICAL finding in `vulnerabilities` of `.trivyignore.yaml`, with `id` set to the `vulnerabilityID`, a `statement` that names the image, the finding and #337, and `expired_at` set to a date no more than 14 days after the change date, and keep the existing KSV-0109 `misconfigurations` entry. A longer acceptance is left to a person and is not written here.
+  - Verification: when the pin moved, `$ kubectl kustomize k8s/pixelfed | grep 'image: ghcr.io/jippi/docker-pixelfed' | sort -u` prints one line, the selected `ghcr.io/jippi/docker-pixelfed:<tag>@sha256:<digest>`, and `$ kubectl kustomize k8s/pixelfed | grep -c 'image: ghcr.io/jippi/docker-pixelfed'` prints 6; when the risk was recorded, `$ pre-commit run --files .trivyignore.yaml` exits 0, and `$ git grep -n -E 'vulnerabilities:|id:|expired_at:|statement:' .trivyignore.yaml` lists one entry for each CRITICAL finding with an `expired_at` date no more than 14 days after the change date
+
+## 3. Validate the renders and checks
+
+Kind: manifests. Changes: none.
+
+- [x] 3.1 Run the repository checks on the changed manifests and ignore file.
+  - Verification: `$ kubectl kustomize k8s/pixelfed >/dev/null`, `$ make k8s-policy`, `$ make lint` and `$ pre-commit run --files k8s/pixelfed/cluster.yaml k8s/pixelfed/kustomization.yaml .trivyignore.yaml` exit 0
+
+## Workflow follow-up
+
+- Pending an agent: within 7 days after the Argo CD sync of the merge, run `kubectl get vulnerabilityreports -n danielpetty-com-pixelfed -o wide` and `kubectl get vulnerabilityreports -n danielpetty-com-pixelfed -o json | jq -r '.items[] | .metadata.name as $report | .report.vulnerabilities[] | select(.severity == "CRITICAL") | select(.fixedVersion != null and .fixedVersion != "") | [$report, .vulnerabilityID, .resource, .installedVersion, .fixedVersion] | @tsv'`, plus `kubectl -n danielpetty-com-pixelfed get cluster pixelfed-db -o jsonpath='{.spec.imageName}'`, `kubectl -n danielpetty-com-pixelfed get pods -l cnpg.io/cluster=pixelfed-db`, `kubectl -n danielpetty-com-pixelfed get deploy pixelfed-web pixelfed-horizon pixelfed-scheduler`, `kubectl -n danielpetty-com-pixelfed get job pixelfed-setup` and `curl -s -o /dev/null -w '%{http_code}' https://pixelfed.example.com/api/service/health-check`, and post one comment with the output of each command. After 1 failed retry the agent stops and comments the evidence. A second agent in a separate session compares the output with the acceptance criteria in one comment: the namespace names neither image in `RunningImageCriticalVulnerability`, or each image left has a finding recorded in `.trivyignore.yaml` with an end date, the Cluster `pixelfed-db` runs the 18.7 digest with its pod `Running`, and the health check prints `200`.
+- Pending a person: the merge of the pull request (outside homelab).
+- Pending a person: a risk accepted for longer than the 14-day ignore limit of `.trivyignore.yaml`, when no Pixelfed release holds the fix and the owner accepts the finding past the date written in task 2.2.

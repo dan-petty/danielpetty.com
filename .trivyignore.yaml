@@ -10,3 +10,26 @@ misconfigurations:
       restore-database.py, and trivy reads the word token of its API client code (the
       attribute self.token, which holds the ServiceAccount token that the pod reads at run time) as a
       stored secret. The ConfigMap holds no secret value.
+
+# The CRITICAL findings of ghcr.io/jippi/docker-pixelfed
+# v0.15.2-docker0-apache-8.4-bookworm with a fixed version (dan-petty/danielpetty.com#337).
+# The newest upstream release of 2026-12-21 holds no fix, so the risk ends at the expiry date.
+vulnerabilities:
+  - id: CVE-2026-119618
+    statement: >-
+      Accepted risk (dan-petty/danielpetty.com#337). Package apache2 in
+      ghcr.io/jippi/docker-pixelfed v0.15.2-docker0-apache-8.4-bookworm has a fixed version,
+      but no newer release of the image holds the fix. The risk expires on the date below.
+    expired_at: 2027-01-04
+  - id: CVE-2026-137827
+    statement: >-
+      Accepted risk (dan-petty/danielpetty.com#337). Package apache2 in
+      ghcr.io/jippi/docker-pixelfed v0.15.2-docker0-apache-8.4-bookworm has a fixed version,
+      but no newer release of the image holds the fix. The risk expires on the date below.
+    expired_at: 2027-01-04
+  - id: CVE-2026-25971
+    statement: >-
+      Accepted risk (dan-petty/danielpetty.com#337). Package imagemagick-6-common in
+      ghcr.io/jippi/docker-pixelfed v0.15.2-docker0-apache-8.4-bookworm has a fixed version,
+      but no newer release of the image holds the fix. The risk expires on the date below.
+    expired_at: 2027-01-04
