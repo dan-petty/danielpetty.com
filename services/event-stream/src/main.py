@@ -32,6 +32,7 @@ from src.harvester import ActivityHarvester
 from src.models import ActivityItem, NoteCreateRequest
 from src.security import ContentSecurityPolicyMiddleware
 from src.settings import Settings
+from src.static_assets import STATIC_DIR, StaticCacheControlMiddleware, static_version
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("event-stream")
@@ -111,8 +112,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.add_middleware(ContentSecurityPolicyMiddleware)
+app.add_middleware(StaticCacheControlMiddleware)
 
-STATIC_DIR = Path(__file__).parent / "static"
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -120,6 +121,10 @@ if STATIC_DIR.exists():
 # note cannot become markup. The templates have no inline script or style.
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
+
+# The version comes from the static files of this image, so a static change
+# gives each template link a new address with no person step.
+templates.env.globals["static_version"] = static_version()
 
 
 @app.get("/healthz")

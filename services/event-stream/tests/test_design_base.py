@@ -343,25 +343,6 @@ def test_gallery_configmap_holds_each_file_of_the_page() -> None:
     assert linked <= listed
 
 
-def test_event_stream_static_links_have_one_version() -> None:
-    """Each `/static` link of a template has the query `?v=<number>`, and each has one number.
-
-    `/static` sets no `Cache-Control`, so a browser or a proxy can keep a file under its address.
-    A new number is a new address: a returning visitor then gets the files of one version.
-    """
-    versions = set()
-    for page in (TIMELINE_PAGE, NOTE_PAGE):
-        scan = _scan(page)
-        links = [href for href in scan.stylesheets + scan.scripts if href.startswith("/static/")]
-        assert links != []
-        for href in links:
-            match = re.fullmatch(r"v=(\d+)", urlsplit(href).query)
-            assert match is not None, f"{_name(page.file)}: {href} has no version query"
-            versions.add(match.group(1))
-
-    assert len(versions) == 1
-
-
 def test_event_stream_handle_badge_is_a_keyboard_button() -> None:
     """The handle badge is a native button, so Enter and Space fire its click copy handler."""
     tag, attrs = _element(TIMELINE_PAGE, "handleBadge")

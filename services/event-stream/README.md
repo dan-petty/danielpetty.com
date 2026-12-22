@@ -9,6 +9,12 @@ Lightweight, asynchronous event aggregator and ActivityPub actor for [danielpett
 - **Timeline Web Interface**: Responsive timeline UI for public visitors, in a light and a dark form. Jinja2 templates in `src/templates` render the timeline page and the note pages, with autoescape on. The look comes from the design base in `src/static/design` (README.md of the repository, "Design Base of the Pages"). `src/static/style.css` holds only the rules that the base does not give.
 - **Persistence**: Async SQLite storage (`aiosqlite`) with idempotent deduplication.
 
+## Static files
+
+The service mounts `src/static` at `/static`. Each response for a file under `/static/` with status `200`, `206` or `304` carries `Cache-Control: public, max-age=31536000, immutable`. Error responses (`4xx`/`5xx`) and paths outside `/static/` carry no such header. The middleware `StaticCacheControlMiddleware` in `src/static_assets.py` sets it.
+
+The service computes the version of the static files from the relative path and content of each file under `src/static` with SHA-256, and gives the first 12 hexadecimal characters to the templates as `static_version`. Each `/static` link of the timeline page and the note page has the query `?v={{ static_version }}`, so a deploy that changes a static file changes each link address with no hand-set number.
+
 ## Probes
 
 | Path | Probe | What it checks |

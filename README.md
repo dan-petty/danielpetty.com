@@ -501,10 +501,13 @@ length and time from a variable of the base, and it declares no variable. `make 
 Source Code Pro from Google Fonts, with the font links of the gallery page. When the faces do not load, the text
 shows in the system faces that the font variables name after the Source faces.
 
-Each `/static` address in a template of the event stream has the query `?v=<number>`, with one number for all
-addresses. The app sets no `Cache-Control` for `/static`, so a browser can keep a file under its address. When you
-change a file of `services/event-stream/src/static`, raise the number in each address of the two templates. The
-route `/gallery` sends `Cache-Control: private, no-cache`, so the gallery needs no such number.
+Each `/static` address in a template of the event stream has the query `?v=<version>`, with one version for all
+addresses. The service computes the version from the relative path and content of each file under
+`services/event-stream/src/static` (`src/static_assets.py`), so a deploy that changes a static file changes each
+link address with no hand-set number. Each successful response for a file under `/static/` sends
+`Cache-Control: public, max-age=31536000, immutable`, so a browser keeps a versioned file for a year and gets a new
+file at the new address. The route `/gallery` sends `Cache-Control: private, no-cache`, so the gallery needs no such
+version.
 
 ## Operational Runbook
 
