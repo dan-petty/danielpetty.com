@@ -18,6 +18,12 @@ configMapGenerator:
       - site/gallery.css
       - site/gallery.js
       - site/lib.js
+      # The design base of the page (README.md, "Gallery"). `devops design export` writes these files.
+      - site/tokens-base.css
+      - site/tokens-light.css
+      - site/tokens-dark.css
+      - site/tokens-dark-explicit.css
+      - site/phosphor.css
   - name: pixelfed-gallery-tiler
     files:
       - tiler/tile.php

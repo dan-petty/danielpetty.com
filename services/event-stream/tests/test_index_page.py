@@ -16,11 +16,17 @@ class _Links(HTMLParser):
         super().__init__()
         self.hrefs: list[str] = []
         self.meta: dict[str, str] = {}
+        self.alternates: dict[str, str] = {}
+        self.anchors: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
         if values.get("href"):
             self.hrefs.append(values["href"] or "")
+        if tag == "link" and values.get("rel") == "alternate":
+            self.alternates[values.get("type") or ""] = values.get("href") or ""
+        if tag == "a" and values.get("href"):
+            self.anchors.append(values["href"] or "")
         if tag == "meta" and values.get("name"):
             self.meta[values["name"] or ""] = values.get("content") or ""
 
@@ -46,6 +52,18 @@ async def test_handle_comes_from_settings(main_with_env: LoadMain) -> None:
     assert '<span>@dan@example.com</span>' in page
     assert "danielpetty.com" not in page
     assert "/users/dan" in links.hrefs
+
+
+async def test_page_names_its_feeds(main_with_env: LoadMain) -> None:
+    """The head names the JSON feed and the actor, and the page links the feed and NodeInfo."""
+    main = main_with_env(ACTOR_NAME="dan")
+
+    _, links = await _index(main)
+
+    assert links.alternates["application/json"] == "/feed.json"
+    assert links.alternates["application/activity+json"] == "/users/dan"
+    assert "/feed.json" in links.anchors
+    assert "/nodeinfo/2.0" in links.anchors
 
 
 async def test_names_come_from_settings(main_with_env: LoadMain) -> None:

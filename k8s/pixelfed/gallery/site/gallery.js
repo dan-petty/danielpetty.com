@@ -5,12 +5,14 @@
 import {
   FIRST_RATIO,
   accountIds,
+  darkTheme,
   galleryItems,
   inFullscreen,
   justifiedRows,
   leaveFullscreen,
   nextMaxId,
   photoRatios,
+  restoreTheme,
   rowSize,
   scrollShift,
   sitePath,
@@ -47,6 +49,7 @@ let tagNames = "";
 let current = -1;
 let zoomer = null;
 let opener = null;
+let themeBefore = null;
 let layoutWaits = false;
 // The boxes of the tiles in the grid, from the last layout.
 let placed = [];
@@ -160,7 +163,7 @@ function renderTags() {
   const buttons = [["All", null], ...tags.map((tag) => [`#${tag}`, tag])].map(([label, tag]) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "tag";
+    button.className = "phosphor-menu__item tag";
     button.textContent = label;
     button.setAttribute("aria-pressed", String(filter === tag));
     button.addEventListener("click", () => {
@@ -253,6 +256,8 @@ function open(index, { keepHash = false } = {}) {
     viewer.hidden = false;
     // The style sheet stops the scroll of the page below the viewer.
     document.documentElement.classList.add("viewing");
+    // A photo viewer is dark in the two forms of the page: a light ground hides a light photo.
+    themeBefore = darkTheme(document.documentElement);
     byId("close").focus();
   }
   closeStage();
@@ -285,6 +290,7 @@ function close() {
   viewer.hidden = true;
   current = -1;
   document.documentElement.classList.remove("viewing");
+  restoreTheme(document.documentElement, themeBefore);
   history.replaceState(null, "", location.pathname + location.search);
   if (opener instanceof HTMLElement && opener.isConnected) {
     opener.focus();

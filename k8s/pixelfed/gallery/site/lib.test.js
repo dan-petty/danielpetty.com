@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
   accountIds,
+  darkTheme,
   galleryItems,
   inFullscreen,
   justifiedRows,
@@ -11,6 +12,7 @@ import {
   mediaPaths,
   nextMaxId,
   photoRatios,
+  restoreTheme,
   rowSize,
   scrollShift,
   sitePath,
@@ -167,6 +169,35 @@ test("leaveFullscreen leaves the fullscreen only when an element is in fullscree
   assert.equal(inFullscreen(full), true);
   leaveFullscreen(full);
   assert.equal(calls, 1);
+});
+
+/** A root element that holds only its attributes. */
+function fakeRoot(attributes = {}) {
+  const held = new Map(Object.entries(attributes));
+  return {
+    getAttribute: (name) => (held.has(name) ? held.get(name) : null),
+    setAttribute: (name, value) => { held.set(name, String(value)); },
+    removeAttribute: (name) => { held.delete(name); },
+    hasAttribute: (name) => held.has(name),
+  };
+}
+
+test("darkTheme gives the root the dark form, and restoreTheme removes it from a root that had no form", () => {
+  const root = fakeRoot();
+  const before = darkTheme(root);
+  assert.equal(root.getAttribute("data-theme"), "dark");
+  restoreTheme(root, before);
+  assert.equal(root.hasAttribute("data-theme"), false);
+});
+
+test("restoreTheme puts back the form that the root had before the viewer", () => {
+  for (const form of ["light", "dark", ""]) {
+    const root = fakeRoot({ "data-theme": form });
+    const before = darkTheme(root);
+    assert.equal(root.getAttribute("data-theme"), "dark");
+    restoreTheme(root, before);
+    assert.equal(root.getAttribute("data-theme"), form);
+  }
 });
 
 test("tagCounts counts each tag one time for each item and puts the most used first", () => {

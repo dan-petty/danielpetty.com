@@ -3,13 +3,14 @@
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-# The timeline page loads its script and stylesheet from this origin and the
-# Inter font from Google Fonts. The policy allows those origins and no others,
-# and it allows no inline script or style.
+# The pages load their script and each stylesheet of their own, also the design
+# base, from this origin. They load the font stylesheet and the font files of
+# the design base from Google Fonts, as the gallery page does: these are the
+# only two outside origins. The policy allows no inline script or style.
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
     "style-src 'self' https://fonts.googleapis.com; "
-    "font-src https://fonts.gstatic.com; "
+    "font-src 'self' https://fonts.gstatic.com; "
     "object-src 'none'; "
     "base-uri 'self'; "
     "form-action 'self'; "

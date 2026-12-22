@@ -3,18 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>{{ item.title }}</title>
 <link rel="alternate" type="application/activity+json" href="{{ note_id }}">
-<link rel="stylesheet" href="/static/style.css">
+<!-- The faces of the design base, as the gallery page loads them. The policy of the app allows these two origins. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;600&amp;family=Source+Sans+3:wght@400;600&amp;display=swap">
+<!-- The design base, written by `devops design export` of dan-petty/devops-cli. Keep this order. -->
+{# The query `v` is the version of the `/static` files. `/static` sets no `Cache-Control`, so a
+   browser can keep a file under its address. Raise the number in each link of the two templates
+   in the same change that changes a file of `src/static`. #}
+<link rel="stylesheet" href="/static/design/tokens-base.css?v=2">
+<link rel="stylesheet" href="/static/design/tokens-light.css?v=2">
+<link rel="stylesheet" href="/static/design/tokens-dark.css?v=2">
+<link rel="stylesheet" href="/static/design/tokens-dark-explicit.css?v=2">
+<link rel="stylesheet" href="/static/design/phosphor.css?v=2">
+<link rel="stylesheet" href="/static/style.css?v=2">
 </head>
 <body>
-<main>
-<article>
+<main class="wrap note-page">
+<article class="phosphor-screen">
 <h1>{{ item.title }}</h1>
 <p>{{ item.content }}</p>
 <p><time datetime="{{ item.published_at }}">{{ item.published_at }}</time></p>
 </article>
-<p><a href="/">Back to the timeline</a></p>
+<p><a class="phosphor-button phosphor-button--ghost" href="/"><span class="phosphor-button__prompt" aria-hidden="true">&lt;</span>Back to the timeline</a></p>
 </main>
 </body>
 </html>

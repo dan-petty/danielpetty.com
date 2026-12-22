@@ -6,7 +6,7 @@ Lightweight, asynchronous event aggregator and ActivityPub actor for [danielpett
 - **Activity Harvester**: Ingests public GitHub activity (`dan-petty`): pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`) and releases (`ReleaseEvent`). It also ingests RSS/Atom articles.
 - **ActivityPub Actor**: Implements W3C ActivityPub / ActivityStreams 2.0 actor (`/users/dan`), WebFinger (`/.well-known/webfinger`), and OrderedCollection outbox (`/users/dan/outbox`).
 - **Real-Time Stream**: Live Server-Sent Events (SSE) feed (`/api/stream/events`) and JSON Feed v1.1 (`/feed.json`).
-- **Timeline Web Interface**: Responsive, modern dark-mode timeline UI for public visitors. Jinja2 templates in `src/templates` render the timeline page and the note pages, with autoescape on.
+- **Timeline Web Interface**: Responsive timeline UI for public visitors, in a light and a dark form. Jinja2 templates in `src/templates` render the timeline page and the note pages, with autoescape on. The look comes from the design base in `src/static/design` (README.md of the repository, "Design Base of the Pages"). `src/static/style.css` holds only the rules that the base does not give.
 - **Persistence**: Async SQLite storage (`aiosqlite`) with idempotent deduplication.
 
 ## Probes

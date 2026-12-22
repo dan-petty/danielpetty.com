@@ -48,12 +48,12 @@ function linkUrl(value) {
 
 function cardTop(badgeText, badgeClass, timeElement) {
   const top = element('div', 'card-top');
-  top.append(element('span', `source-badge ${badgeClass}`.trim(), badgeText), timeElement);
+  top.append(element('span', `phosphor-card__id source-badge ${badgeClass}`.trim(), badgeText), timeElement);
   return top;
 }
 
 function renderCard(item) {
-  const card = element('article', 'activity-card');
+  const card = element('article', 'phosphor-card activity-card');
   card.id = `card-${item.id}`;
 
   const sourceClass = SOURCES.includes(item.source) ? item.source : 'github';
@@ -72,7 +72,7 @@ function renderCard(item) {
     title.textContent = item.title ?? '';
   }
 
-  const tags = element('div', 'card-tags');
+  const tags = element('div', 'phosphor-card__tags card-tags');
   for (const tag of item.tags || []) {
     tags.append(element('span', 'tag-pill', `#${tag}`));
   }
@@ -87,7 +87,7 @@ function renderCard(item) {
 }
 
 function renderEmptyNotice() {
-  const card = element('div', 'activity-card');
+  const card = element('div', 'phosphor-screen stream-notice');
   card.append(
     cardTop('Node', '', element('span', 'time-ago', 'Initialized')),
     element('h3', 'activity-title', 'Event Stream Initialized'),

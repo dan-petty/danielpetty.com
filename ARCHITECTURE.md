@@ -222,6 +222,7 @@ libvips writes a Deep Zoom pyramid and a preview of each photo into `storage/app
 The work of one photo is in `storage/app/tiler-work`, which the web server does not show, and moves to the tiles folder when it is complete.
 The tiler also writes `accounts.json`: Pixelfed stores the files of an account below `m/_v2/<account id>`, and the list holds these ids. It writes `sizes.json` beside it: the width and the height of each photo under the path of its descriptor with no folder and no extension. The page reads the list before the previews load, so a tile has its final box at its first layout. A tile with no entry has the ratio 3:2.
 The web container mounts the ConfigMap `pixelfed-gallery-site` at `/var/www/public/gallery`, and Apache serves it at `/gallery/`.
+The ConfigMap also holds the five CSS files of the design base (README.md, "Design Base of the Pages"), so the page loads its look from the same host.
 The page reads `accounts.json` and then the public posts of each account from the Pixelfed API of the same host
 (`/api/pixelfed/v1/accounts/<id>/statuses`). It shows the tiles with OpenSeadragon.
 It does not use `/api/v1/accounts/lookup`, which Pixelfed limits to 50 calls each day for one address.
@@ -237,7 +238,7 @@ The route `/gallery` sets `Cache-Control: private, no-cache`. The files of the p
 3. **Scoped Secrets**: The Pixelfed containers read only `pixelfed.env` (mounted at `/var/www/.env`, which holds the generated `APP_KEY`) and the database credentials. They do not get the stack `.env` file, so the Event Stream `GITHUB_TOKEN` stays out of Pixelfed.
 4. **Bounded Input Truncation**: Harvester content buffers are capped at 500 characters to prevent database bloat and memory exhaustion.
 5. **Automated Backups**: Backups retain 14 days of compressed PostgreSQL dumps and SQLite database snapshots.
-6. **Content-Security-Policy**: The `event-stream` app sets the policy on each of its own responses (`src/security.py`). Thus the policy holds behind Traefik on k3s, or with no proxy. Pixelfed does not get it. The policy allows scripts and styles from the same origin only, plus the Google Fonts stylesheet and font origins. It allows no inline script or style.
+6. **Content-Security-Policy**: The `event-stream` app sets the policy on each of its own responses (`src/security.py`). Thus the policy holds behind Traefik on k3s, or with no proxy. Pixelfed does not get it. The policy allows scripts from the same origin only. It allows styles from the same origin and `https://fonts.googleapis.com`, and fonts from the same origin and `https://fonts.gstatic.com`: the pages load the Source faces of the design base from Google Fonts. It allows no inline script or style.
 7. **Output Escaping**: The timeline puts activity text into the page with `textContent` only, and it makes a link only for an `http:` or `https:` URL. The ActivityPub Note escapes the title, content and URL before it puts them into its HTML `content`. Jinja2 templates with autoescape render the timeline page and the note page, so a setting or a note cannot add markup to them.
 8. **Private Metrics Port**: The `event-stream` service serves its Prometheus metrics on port 9090, not on the app port 8000. Traefik routes port 8000 to the app, so the app has no `/metrics` route. No proxy routes port 9090, and Compose maps it to no host port.
 

@@ -10,6 +10,16 @@ misconfigurations:
       restore-database.py, and trivy reads the word token of its API client code (the
       attribute self.token, which holds the ServiceAccount token that the pod reads at run time) as a
       stored secret. The ConfigMap holds no secret value.
+  - id: KSV-0109
+    paths:
+      - "*/danielpetty-com-pixelfed/ConfigMap-pixelfed-gallery-site-*.yaml"
+    statement: >-
+      False positive (dan-petty/danielpetty.com#349). The ConfigMap holds the pages of the photo
+      gallery and the CSS files of the design base. trivy reads the word token in the key names
+      tokens-base.css, tokens-light.css, tokens-dark.css and tokens-dark-explicit.css as a stored
+      secret. These files hold the public CSS variables of the design, which the page gives to
+      each visitor. The ConfigMap holds no secret value. The owner accepted this entry on
+      2026-12-22.
 
 # The CRITICAL findings of ghcr.io/jippi/docker-pixelfed
 # v0.15.2-docker0-apache-8.4-bookworm with a fixed version (dan-petty/danielpetty.com#337).
