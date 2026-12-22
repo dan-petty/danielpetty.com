@@ -14,7 +14,7 @@ Personal containerized Fediverse server for [danielpetty.com](https://danielpett
    - **ActivityPub Actor (`@dan@danielpetty.com`)**: Full W3C ActivityStreams 2.0 OrderedCollection outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and RFC 7033 WebFinger support. Each object (`/objects/<id>`), activity (`/activities/<id>`) and note page (`/notes/<id>`) that the outbox emits resolves. The actor is read-only: it has no inbox, so you cannot follow it. To follow, use the Pixelfed account `@dan@pixelfed.danielpetty.com`.
    - **Real-Time Stream**: Server-Sent Events (`/api/stream/events`) and JSON Feed v1.1 (`/feed.json`) syndication.
    - **Interactive Timeline**: A responsive timeline that shows live events to web visitors. It has the look of the design base (the section "Design Base of the Pages"), in a light and a dark form.
-   - **Content-Security-Policy**: The app sets the policy on each of its responses, so the policy holds behind Traefik or on local development. The timeline shows activity text as text and links only `http:` and `https:` URLs.
+   - **Content-Security-Policy**: The app sets the policy on each of its responses, so the policy holds behind Traefik or on local development. The only outside origins are the two of Google Fonts: `https://fonts.googleapis.com` for the font style sheet and `https://fonts.gstatic.com` for the font files. The timeline shows activity text as text and links only `http:` and `https:` URLs.
 
 2. **Pixelfed Image Server (`pixelfed-app`)**:
    - Federated photo-sharing platform running on `pixelfed.danielpetty.com`.
@@ -271,8 +271,8 @@ the 960 newest posts of an account at most. To show only one account, put its us
 `data-account` of `k8s/pixelfed/gallery/site/index.html`.
 
 - **Look**: The page has the look of the design base (the section "Design Base of the Pages"). It has a light and a
-  dark form and follows the color setting of the visitor. The viewer shows a photo on the screen color of the base:
-  paper in the light form and glass in the dark form. `k8s/pixelfed/gallery/site/gallery.css` holds only the rules
+  dark form and follows the color setting of the visitor. The viewer is dark in both forms: while it is open, the
+  page has the dark form of the base, and at the close the page gets back the form that it had. `k8s/pixelfed/gallery/site/gallery.css` holds only the rules
   that the base does not give. The page loads the faces Source Sans 3 and Source Code Pro from Google Fonts.
 - **Rows**: The previews are in rows that fill the width of the window. Each preview shows in full, and a panorama
   alone in a row is lower than the other rows. The height that a row aims at grows with the window, from 180 px on a
@@ -497,8 +497,14 @@ devops design export --out services/event-stream/src/static/design
 A page uses the components of the base by their `phosphor-` classes: the menu bar, the section rule, the screen
 panel, the cards and the buttons. An own style sheet gives no rule to such a class. It reads each color, font,
 length and time from a variable of the base, and it declares no variable. `make test` checks these rules
-(`services/event-stream/tests/test_design_base.py`). The pages of the event stream load no file from another
-origin, so their text shows in the system faces that the font variables name after the Source faces.
+(`services/event-stream/tests/test_design_base.py`). The pages of the event stream load the faces Source Sans 3 and
+Source Code Pro from Google Fonts, with the font links of the gallery page. When the faces do not load, the text
+shows in the system faces that the font variables name after the Source faces.
+
+Each `/static` address in a template of the event stream has the query `?v=<number>`, with one number for all
+addresses. The app sets no `Cache-Control` for `/static`, so a browser can keep a file under its address. When you
+change a file of `services/event-stream/src/static`, raise the number in each address of the two templates. The
+route `/gallery` sends `Cache-Control: private, no-cache`, so the gallery needs no such number.
 
 ## Operational Runbook
 

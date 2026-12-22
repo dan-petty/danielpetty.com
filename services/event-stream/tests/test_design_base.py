@@ -49,10 +49,11 @@ class Page:
     components: frozenset[str]
 
     def linked_file(self, href: str) -> Path:
-        """Return the file that a same-origin stylesheet address of this page names."""
-        if href.startswith("/static/"):
-            return EVENT_STREAM / "static" / href.removeprefix("/static/")
-        return self.file.parent / href
+        """Return the file that a same-origin address of this page names, with or with no query."""
+        path = urlsplit(href).path
+        if path.startswith("/static/"):
+            return EVENT_STREAM / "static" / path.removeprefix("/static/")
+        return self.file.parent / path
 
 
 GALLERY_PAGE = Page(
@@ -168,25 +169,41 @@ def _value_faults(declaration, variables: set[str]) -> list[str]:
                 faults.append(f"variable {name} is not in the design base")
         elif token.type == "percentage" and TOKEN_ONLY.match(declaration.lower_name):
             faults.append(f"literal {token.serialize()}")
-    inherits = [token.serialize() for token in tokens] == ["inherit"]
-    if declaration.lower_name in FONT_PROPERTIES and not reads_variable and not inherits:
-        faults.append("font value is not a base variable")
+    if declaration.lower_name in FONT_PROPERTIES:
+        # A font value is `inherit`, or it is made of base variables only: a literal face after
+        # a variable is a fault also.
+        parts = [token for token in declaration.value if token.type != "whitespace"]
+        inherits = [token.serialize() for token in parts] == ["inherit"]
+        from_base = all(
+            token.type == "function" and token.lower_name in {"var", "calc"} for token in parts
+        )
+        if not inherits and not (reads_variable and from_base):
+            faults.append("font value is not a base variable")
     return faults
 
 
 class _PageScan(HTMLParser):
-    """Collect the stylesheet addresses of a page in their order, and each class name."""
+    """Collect the stylesheet and script addresses of a page in their order, each class name,
+    and each style that the page holds itself."""
 
     def __init__(self) -> None:
         super().__init__()
         self.stylesheets: list[str] = []
+        self.scripts: list[str] = []
         self.classes: set[str] = set()
+        self.own_styles: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
         self.classes.update((values.get("class") or "").split())
         if tag == "link" and values.get("rel") == "stylesheet" and values.get("href"):
             self.stylesheets.append(values["href"] or "")
+        if tag == "script" and values.get("src"):
+            self.scripts.append(values["src"] or "")
+        if tag == "style":
+            self.own_styles.append("<style>")
+        if "style" in values:
+            self.own_styles.append(f"{tag}[style]")
 
 
 def _scan(page: Page) -> _PageScan:
@@ -253,9 +270,13 @@ def test_page_loads_the_design_base_before_its_stylesheet(page: Page) -> None:
 
 
 @pytest.mark.parametrize("page", [TIMELINE_PAGE, NOTE_PAGE], ids=lambda page: _name(page.file))
-def test_event_stream_page_loads_no_stylesheet_from_another_origin(page: Page) -> None:
-    """A page of the event stream loads each stylesheet, also a font stylesheet, from its origin."""
-    assert [href for href in _scan(page).stylesheets if urlsplit(href).netloc] == []
+def test_event_stream_page_loads_the_font_stylesheet_of_the_gallery(page: Page) -> None:
+    """The one stylesheet from another origin is the font stylesheet that the gallery page loads."""
+    fonts = [href for href in _scan(GALLERY_PAGE).stylesheets if urlsplit(href).netloc]
+
+    assert len(fonts) == 1
+    assert urlsplit(fonts[0]).netloc == "fonts.googleapis.com"
+    assert [href for href in _scan(page).stylesheets if urlsplit(href).netloc] == fonts
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: _name(page.file))
@@ -275,3 +296,47 @@ def test_script_marks_its_components_with_base_classes(script: Path) -> None:
 
     assert SCRIPTS[script] <= used
     assert used - _component_classes(base_dir) == set()
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda page: _name(page.file))
+def test_page_holds_no_style_of_its_own(page: Page) -> None:
+    """A page has no `style` element and no `style` attribute: each rule is in a style sheet."""
+    assert _scan(page).own_styles == []
+
+
+def test_gallery_configmap_holds_each_file_of_the_page() -> None:
+    """The ConfigMap of the gallery lists each file of the page folder, so each link has its file.
+
+    The tests and `package.json` are for Node, and the page does not load them.
+    """
+    kustomization = (GALLERY.parent / "kustomization.yaml").read_text(encoding="utf-8")
+    listed = set(re.findall(r"^\s+- site/(\S+)$", kustomization, re.MULTILINE))
+    served = {
+        file.name
+        for file in GALLERY.iterdir()
+        if not file.name.endswith(".test.js") and file.name != "package.json"
+    }
+    scan = _scan(GALLERY_PAGE)
+    linked = {href for href in scan.stylesheets + scan.scripts if not urlsplit(href).netloc}
+
+    assert listed == served
+    assert linked <= listed
+
+
+def test_event_stream_static_links_have_one_version() -> None:
+    """Each `/static` link of a template has the query `?v=<number>`, and each has one number.
+
+    `/static` sets no `Cache-Control`, so a browser or a proxy can keep a file under its address.
+    A new number is a new address: a returning visitor then gets the files of one version.
+    """
+    versions = set()
+    for page in (TIMELINE_PAGE, NOTE_PAGE):
+        scan = _scan(page)
+        links = [href for href in scan.stylesheets + scan.scripts if href.startswith("/static/")]
+        assert links != []
+        for href in links:
+            match = re.fullmatch(r"v=(\d+)", urlsplit(href).query)
+            assert match is not None, f"{_name(page.file)}: {href} has no version query"
+            versions.add(match.group(1))
+
+    assert len(versions) == 1

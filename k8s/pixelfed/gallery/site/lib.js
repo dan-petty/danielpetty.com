@@ -231,3 +231,23 @@ export function leaveFullscreen(doc) {
     doc.exitFullscreen();
   }
 }
+
+/**
+ * Give the root element the dark form of the design base, and return the value that it had before.
+ * The dark variables of the base match only the root element, so the viewer cannot ask for them
+ * on its own element.
+ */
+export function darkTheme(root) {
+  const before = root.getAttribute("data-theme");
+  root.setAttribute("data-theme", "dark");
+  return before;
+}
+
+/** Put back the value that darkTheme returned. A root that had no value gets none again. */
+export function restoreTheme(root, before) {
+  if (before === null) {
+    root.removeAttribute("data-theme");
+  } else {
+    root.setAttribute("data-theme", before);
+  }
+}

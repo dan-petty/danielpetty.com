@@ -17,13 +17,20 @@ The gallery page SHALL load the five files of the design base from its own folde
 - **AND** the page has the classes `phosphor-menu`, `phosphor-screen` and `phosphor-button`, the script has the class `phosphor-menu__item`, and `phosphor.css` defines each `phosphor-` class that they use
 
 ### Requirement: The look of the design base in two forms
-The page SHALL have the look of the design base in a light form and a dark form, and it SHALL follow the color setting of the visitor. Text SHALL have a contrast of 4.5:1 or more on its ground. The viewer SHALL show a photo on the screen color of the design base in each form.
+The page SHALL have the look of the design base in a light form and a dark form, and it SHALL follow the color setting of the visitor. Text SHALL have a contrast of 4.5:1 or more on its ground. The viewer SHALL show a photo on the screen color of the dark form of the design base, also when the page has the light form. When the viewer closes, the page SHALL have again the form that it had before.
 
 #### Scenario: The two forms in a browser
 - **WHEN** a browser with the light color setting, and then with the dark color setting, opens `/gallery/`
 - **THEN** the ground of the page is the background color of the design base: `#ffffff` with the light setting and `#151514` with the dark setting
 - **AND** each text color has a contrast of 4.5:1 or more on its ground
 - **AND** the proof is a check in a browser, with no test that reads a value of the style sheet
+
+#### Scenario: The viewer on a page in the light form
+- **WHEN** a browser with the light color setting opens a photo in the viewer
+- **THEN** the ground of the viewer is the screen color of the dark form of the design base
+- **AND** the caption and each control of the viewer have a contrast of 4.5:1 or more on their ground
+- **AND** when the visitor closes the viewer, the root element has the value of `data-theme` that it had before, or no value if it had none
+- **AND** the proof of the last point is a test of `darkTheme` and `restoreTheme` in `lib.test.js`
 
 ### Requirement: No sideways scroll on the gallery page
 The gallery page SHALL have no horizontal scroll at a window width of 400 px and of 1280 px, in the light form and in the dark form.
@@ -37,4 +44,4 @@ The gallery page SHALL have no horizontal scroll at a window width of 400 px and
 
 ### Requirement: The colors of the desert southwest in two forms
 **Reason**: The page takes its colors from the design base (#349). The requirement "The look of the design base in two forms" replaces it.
-**Migration**: None. The page keeps a light form and a dark form and follows the color setting of the visitor. The viewer has the screen color of the design base in place of black.
+**Migration**: None. The page keeps a light form and a dark form and follows the color setting of the visitor. The viewer has the screen color of the dark form of the design base in place of black.

@@ -10,8 +10,8 @@ The gallery page (`k8s/pixelfed/gallery/site/`) and the two pages of the event s
 - `k8s/pixelfed/gallery/kustomization.yaml` puts the five files into the ConfigMap `pixelfed-gallery-site`.
 - The three pages load the five files in their order before their own style sheet, and they mark the menu bar, the hero, the section rule, the screen panel, the cards and the buttons with the `phosphor-` classes of the base. `gallery.js` and `app.js` give the base classes to the parts that they build. No script changes what it does.
 - `gallery.css` and `style.css` keep only the rules that the base does not give. They read each color, font, length and time from a variable of the base, and they declare no variable.
-- The viewer of the gallery shows a photo on the screen color of the base: paper in the light form and glass in the dark form. The black ground of the viewer goes, because the base has no black.
-- The timeline page loads no font from Google Fonts. The Content-Security-Policy of the event stream allows the origin of the app only.
+- The viewer of the gallery shows a photo on the screen color of the dark form of the base, also on a page in the light form. The black ground of the viewer goes, because the base has no black.
+- The pages of the event stream load the faces Source Sans 3 and Source Code Pro from Google Fonts, with the font links of the gallery page. The Content-Security-Policy of the event stream allows the origin of the app and the two origins of Google Fonts only.
 - The timeline page keeps each link. The links to the JSON feed and to NodeInfo are 88x31 buttons in the footer.
 - `services/event-stream/tests/test_design_base.py` checks the two style sheets, the links and the classes of the three pages and of the two scripts. It reads the CSS with tinycss2, a new test dependency of the event stream.
 - `README.md`, `ARCHITECTURE.md` and `services/event-stream/README.md` describe the look and the source of the base.
@@ -33,7 +33,7 @@ The gallery page (`k8s/pixelfed/gallery/site/`) and the two pages of the event s
 - Code: `k8s/pixelfed/gallery/site/`, `k8s/pixelfed/gallery/kustomization.yaml`, `services/event-stream/src/static/`, `services/event-stream/src/templates/`, `services/event-stream/src/security.py`, `services/event-stream/tests/`
 - Dependencies: tinycss2 in the `dev` extra of the event stream
 - Documents: `README.md`, `ARCHITECTURE.md`, `services/event-stream/README.md`
-- Deleted: the palette of the desert southwest in `gallery.css`, and the variables, the gradients and the font link of the event stream pages
+- Deleted: the palette of the desert southwest in `gallery.css`, and the variables, the gradients and the font link for the face Inter of the event stream pages
 
 ## Feasibility
 

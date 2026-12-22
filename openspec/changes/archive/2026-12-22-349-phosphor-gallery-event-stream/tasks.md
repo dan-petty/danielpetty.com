@@ -10,14 +10,18 @@ Kind: behavior. Reads: `k8s/pixelfed/gallery/site/`, `services/event-stream/src/
   - Verification: `$ uv run --directory services/event-stream --locked --extra dev pytest tests/test_design_base.py` passes
 - [x] 1.3 Keep the logic of the gallery page and the manifests valid.
   - Verification: `$ make test-gallery-page && kustomize build k8s/pixelfed > /dev/null` passes
+- [x] 1.4 Make the viewer of the gallery dark in both forms. Write the tests of `darkTheme` and `restoreTheme` in `k8s/pixelfed/gallery/site/lib.test.js` first. `gallery.js` sets the dark form on the root element when the viewer opens, and puts back the value from before when the viewer closes.
+  - Verification: `$ make test-gallery-page` passes
+- [x] 1.5 Give each `/static` address of the two templates of the event stream the query `?v=2`. Write the test `test_event_stream_static_links_have_one_version` first.
+  - Verification: `$ uv run --directory services/event-stream --locked --extra dev pytest tests/test_design_base.py` passes
 
-## 2. Allow only the origin of the app in the policy
+## 2. Allow only the origin of the app and the two font origins in the policy
 
 Kind: behavior. Reads: `services/event-stream/src/security.py`, `services/event-stream/tests/test_security_headers.py`. Changes: `services/event-stream/src/security.py`, `services/event-stream/tests/test_security_headers.py`.
 
-- [x] 2.1 Write the failing test `test_policy_allows_no_outside_origin` in `services/event-stream/tests/test_security_headers.py`: each source of each directive is `'self'` or `'none'`.
+- [x] 2.1 Write the failing test `test_policy_allows_only_the_two_font_origins` in `services/event-stream/tests/test_security_headers.py`: the policy of a response names `https://fonts.googleapis.com` in `style-src` and `https://fonts.gstatic.com` in `font-src`, and each other source is `'self'` or `'none'`.
   - Verification: `$ uv run --directory services/event-stream --locked --extra dev pytest tests/test_security_headers.py` fails on the base
-- [x] 2.2 Remove the two origins of Google Fonts from `CONTENT_SECURITY_POLICY` in `services/event-stream/src/security.py`: the pages load no file from them.
+- [x] 2.2 Give `style-src` and `font-src` of `CONTENT_SECURITY_POLICY` in `services/event-stream/src/security.py` the source `'self'` and the one origin of Google Fonts, and give the two templates the font links of the gallery page.
   - Verification: `$ uv run --directory services/event-stream --locked --extra dev pytest && uv run --directory services/event-stream --locked --extra dev ruff check .` passes
 
 ## 3. Check the pages in a browser

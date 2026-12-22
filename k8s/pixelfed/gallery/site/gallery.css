@@ -166,7 +166,8 @@ main {
 }
 
 /* The viewer covers the window. In fullscreen it is the only element on the screen. Its ground is the
-   screen of the base: paper in the light form and glass in the dark form. */
+   screen of the base in the dark form, also on a page in the light form: gallery.js gives the root
+   element the dark form while the viewer is open, because a light ground hides a light photo. */
 .viewer {
   position: fixed;
   inset: 0;
