@@ -1,5 +1,6 @@
 // Tests of lib.js. Run: make test-gallery-page
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -392,4 +393,23 @@ test("photoRatios gives no ratio for an empty list, a missing entry, a video or 
   assert.equal(photoRatios(photo, { [key]: { width: "10", height: 10 } }).size, 0);
   assert.equal(photoRatios(photo, null).size, 0);
   assert.equal(photoRatios(photo, [1, 2]).size, 0);
+});
+
+const siteFile = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+
+/** The start tag of the element with the given id in the page. */
+function elementTag(html, id) {
+  const pattern = new RegExp(`<[a-z][a-z0-9-]*\\b[^>]*\\bid="${id}"[^>]*>`, "i");
+  return html.match(pattern)?.[0] ?? "";
+}
+
+test("the gallery viewer is a modal dialog, so Tab stays inside it while it is open", () => {
+  const html = siteFile("./index.html");
+  const script = siteFile("./gallery.js");
+  const viewer = elementTag(html, "viewer");
+  assert.match(viewer, /^<dialog\b/i);
+  assert.match(html, /<\/dialog>/);
+  assert.match(script, /viewer\.showModal\(\)/);
+  assert.match(script, /viewer\.close\(\)/);
+  assert.equal(script.includes("viewer.hidden"), false);
 });

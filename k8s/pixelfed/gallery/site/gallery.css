@@ -161,7 +161,7 @@ main {
 .foot [hidden],
 .tool[hidden],
 .step[hidden],
-.viewer[hidden] {
+.viewer:not([open]) {
   display: none;
 }
 
@@ -174,6 +174,13 @@ main {
   z-index: 20;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
   background-color: var(--color-screen);
   color: var(--color-fg);
 }

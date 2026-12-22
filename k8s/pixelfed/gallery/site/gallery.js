@@ -251,9 +251,9 @@ function open(index, { keepHash = false } = {}) {
   if (item === undefined) {
     return;
   }
-  if (viewer.hidden) {
+  if (!viewer.open) {
     opener = document.activeElement;
-    viewer.hidden = false;
+    viewer.showModal();
     // The style sheet stops the scroll of the page below the viewer.
     document.documentElement.classList.add("viewing");
     // A photo viewer is dark in the two forms of the page: a light ground hides a light photo.
@@ -282,12 +282,12 @@ function open(index, { keepHash = false } = {}) {
 }
 
 function close() {
-  if (viewer.hidden) {
+  if (!viewer.open) {
     return;
   }
   leaveFullscreen(document);
   closeStage();
-  viewer.hidden = true;
+  viewer.close();
   current = -1;
   document.documentElement.classList.remove("viewing");
   restoreTheme(document.documentElement, themeBefore);
@@ -345,6 +345,13 @@ byId("fullscreen").hidden = !document.fullscreenEnabled;
 document.addEventListener("fullscreenchange", () => {
   byId("fullscreen").textContent = inFullscreen(document) ? "Exit fullscreen" : "Fullscreen";
 });
+// Escape in a modal dialog fires the cancel event. Leave the fullscreen first, and close the viewer after that.
+viewer.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  if (!inFullscreen(document)) {
+    close();
+  }
+});
 window.addEventListener("hashchange", openFromHash);
 // The width of the grid changes with the window, and when the bar of the page scroll comes or goes.
 new ResizeObserver(requestLayout).observe(grid);
@@ -353,7 +360,7 @@ new ResizeObserver(requestLayout).observe(grid);
 document.addEventListener(
   "keydown",
   (event) => {
-    if (viewer.hidden || event.altKey || event.ctrlKey || event.metaKey) {
+    if (!viewer.open || event.altKey || event.ctrlKey || event.metaKey) {
       return;
     }
     const actions = {
