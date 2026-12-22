@@ -45,10 +45,10 @@
       </div>
       <h1>{{ display_name }}</h1>
       <p class="profile-tagline">Personal public internet activity stream & federated notes</p>
-      <div class="phosphor-button phosphor-button--ghost phosphor-button--large handle-badge" id="handleBadge" title="Click to copy ActivityPub handle">
+      <button type="button" class="phosphor-button phosphor-button--ghost phosphor-button--large handle-badge" id="handleBadge" title="Click to copy ActivityPub handle">
         <span>@{{ actor }}@{{ domain }}</span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-      </div>
+      </button>
     </section>
 
     <section class="stream-section" aria-labelledby="streamTitle">

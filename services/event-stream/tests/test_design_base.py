@@ -212,6 +212,26 @@ def _scan(page: Page) -> _PageScan:
     return scan
 
 
+class _IdScan(HTMLParser):
+    """Collect the tag and attributes of the first element of each id."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.elements: dict[str, tuple[str, dict[str, str | None]]] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if values.get("id") is not None:
+            self.elements.setdefault(values["id"] or "", (tag, values))
+
+
+def _element(page: Page, id: str) -> tuple[str, dict[str, str | None]]:
+    scan = _IdScan()
+    scan.feed(page.file.read_text(encoding="utf-8"))
+    assert id in scan.elements, f"{_name(page.file)} has no element with id {id}"
+    return scan.elements[id]
+
+
 def _component_classes(base_dir: Path) -> set[str]:
     text = (base_dir / "phosphor.css").read_text(encoding="utf-8")
     return set(re.findall(r"\.(phosphor-[A-Za-z0-9_-]+)", text))
@@ -340,3 +360,13 @@ def test_event_stream_static_links_have_one_version() -> None:
             versions.add(match.group(1))
 
     assert len(versions) == 1
+
+
+def test_event_stream_handle_badge_is_a_keyboard_button() -> None:
+    """The handle badge is a native button, so Enter and Space fire its click copy handler."""
+    tag, attrs = _element(TIMELINE_PAGE, "handleBadge")
+    script = (EVENT_STREAM / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert tag == "button"
+    assert attrs.get("type") == "button"
+    assert re.search(r"""handleBadge\.addEventListener\(\s*['"]click['"]""", script)

@@ -58,3 +58,11 @@ The timeline page and the note page SHALL have no horizontal scroll at a window 
 - **WHEN** a browser opens the timeline page and the page of a note at a width of 400 px and of 1280 px, with the light color setting and with the dark color setting
 - **THEN** the scroll width of the document is not more than the width of the window
 - **AND** the proof is a check in a browser
+
+### Requirement: The handle badge is a keyboard button
+The event stream timeline handle badge SHALL be a native `button` with `type="button"` that copies the ActivityPub handle on click, Enter and Space.
+
+#### Scenario: Keyboard activation of the handle badge
+- **WHEN** a test reads `services/event-stream/src/templates/index.html` and `services/event-stream/src/static/app.js`
+- **THEN** the element with id `handleBadge` is a `button` with `type="button"` and `app.js` binds the copy action to its `click` event
+- **AND** the browser activates that click event on Enter and Space because the element is a native button
