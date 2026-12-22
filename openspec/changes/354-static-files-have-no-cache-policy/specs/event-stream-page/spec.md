@@ -22,11 +22,15 @@ Each `/static` address of the timeline page and of the note page SHALL have a qu
 ## ADDED Requirements
 
 ### Requirement: Static responses have a cache policy
-The event stream service SHALL send `Cache-Control: public, max-age=31536000, immutable` on every response for a file under `/static/`.
+The event stream service SHALL send `Cache-Control: public, max-age=31536000, immutable` on every successful or not-modified response (status `200`, `206`, or `304`) for a file under `/static/`, and SHALL NOT send that header on error responses (`4xx`/`5xx`) or non-`/static/` paths.
 
 #### Scenario: A static file response carries the cache policy
 - **WHEN** a test sends GET requests for `/static/style.css` and `/static/app.js` through the ASGI app
 - **THEN** each response has status 200 and the header `Cache-Control: public, max-age=31536000, immutable`
+
+#### Scenario: Error and non-static responses do not receive the immutable cache header
+- **WHEN** a test sends GET requests for `/static/missing.css`, `/`, and `/staticfoo` through the ASGI app
+- **THEN** none of those responses carries `Cache-Control: public, max-age=31536000, immutable`
 
 ### Requirement: The documentation states the static cache policy
 `README.md` and `services/event-stream/README.md` SHALL state that `/static` responses carry `Cache-Control: public, max-age=31536000, immutable`, and neither SHALL state that `/static` sets no `Cache-Control`.
