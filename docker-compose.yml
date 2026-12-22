@@ -137,7 +137,7 @@ services:
   # Pixelfed In-Memory Cache & Queue Broker (Valkey)
   # ----------------------------------------------------------------------------
   pixelfed-redis:
-    image: valkey/valkey:9-alpine@sha256:f5b61579b758a1fbaba19e06b7d75159a3ef280a7a856d3018aa11fab34447eb
+    image: valkey/valkey:9-alpine@sha256:15a8c5f03d7c1398ea55cc3863900137d7ce9e96ddd97cf519fd8256fdb73135
     container_name: pixelfed-redis
     restart: unless-stopped
     command: ["valkey-server", "--appendonly", "yes"]
