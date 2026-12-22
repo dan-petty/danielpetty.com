@@ -13,7 +13,7 @@ Personal containerized Fediverse server for [danielpetty.com](https://danielpett
    - **Activity Harvester**: Continuously tracks and indexes public internet activity, including GitHub pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`), and releases (`ReleaseEvent`) (`dan-petty`), blog/article RSS feeds, and micro-notes.
    - **ActivityPub Actor (`@dan@danielpetty.com`)**: Full W3C ActivityStreams 2.0 OrderedCollection outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and RFC 7033 WebFinger support. Each object (`/objects/<id>`), activity (`/activities/<id>`) and note page (`/notes/<id>`) that the outbox emits resolves. The actor is read-only: it has no inbox, so you cannot follow it. To follow, use the Pixelfed account `@dan@pixelfed.danielpetty.com`.
    - **Real-Time Stream**: Server-Sent Events (`/api/stream/events`) and JSON Feed v1.1 (`/feed.json`) syndication.
-   - **Interactive Timeline**: Clean, modern, responsive dark-mode timeline displaying live events to web visitors.
+   - **Interactive Timeline**: A responsive timeline that shows live events to web visitors. It has the look of the design base (the section "Design Base of the Pages"), in a light and a dark form.
    - **Content-Security-Policy**: The app sets the policy on each of its responses, so the policy holds behind Traefik or on local development. The timeline shows activity text as text and links only `http:` and `https:` URLs.
 
 2. **Pixelfed Image Server (`pixelfed-app`)**:
@@ -270,8 +270,10 @@ The gallery is the page `/gallery/` on the host of Pixelfed. It shows the public
 the 960 newest posts of an account at most. To show only one account, put its user name into the attribute
 `data-account` of `k8s/pixelfed/gallery/site/index.html`.
 
-- **Look**: The page has the colors of the desert southwest: bone, sand, red rock and turquoise. It has a light and a
-  dark form and follows the color setting of the visitor. `k8s/pixelfed/gallery/site/gallery.css` gives each color a name.
+- **Look**: The page has the look of the design base (the section "Design Base of the Pages"). It has a light and a
+  dark form and follows the color setting of the visitor. The viewer shows a photo on the screen color of the base:
+  paper in the light form and glass in the dark form. `k8s/pixelfed/gallery/site/gallery.css` holds only the rules
+  that the base does not give. The page loads the faces Source Sans 3 and Source Code Pro from Google Fonts.
 - **Rows**: The previews are in rows that fill the width of the window. Each preview shows in full, and a panorama
   alone in a row is lower than the other rows. The height that a row aims at grows with the window, from 180 px on a
   phone to 380 px in a window of 3125 px or more. When the rows change, the first preview in view stays at its place.
@@ -301,7 +303,8 @@ The tiler removes the tiles of a photo that Pixelfed deleted, and makes new tile
   The files of the page have `Cache-Control: private, no-cache`, so a change of the page shows at the next load.
   `k8s/pixelfed/gallery/ingress.yaml` gives the reasons.
 
-Run the tests with `make test-gallery-page` and `make test-gallery-tiler`.
+Run the tests with `make test-gallery-page` and `make test-gallery-tiler`. `make test` checks the style sheet and
+the component classes of the page.
 
 ### 4. Operational Considerations
 - **Offline APP_KEY**: Keep an offline copy of `APP_KEY` from Secret `danielpetty-com-pixelfed.pixelfed-app-key` in `danielpetty-com-secrets`. A restore requires this key ("Backup and Restore").
@@ -467,6 +470,35 @@ Two monthly CronJobs in namespace `danielpetty-com-pixelfed` prove that each bac
 - **API access.** The database test needs a Role and a RoleBinding for ServiceAccount `restore-test`. The AppProject of the tenant refuses both, so the admin side holds them (dan-petty/homelab, `k8s/backup/restore-test/`), and `make k8s-policy` fails when the render holds a `Role` or a `RoleBinding`. The volume test calls no API.
 - **Parity.** `make k8s-policy` fails when a `Schedule` has no CronJob `k8up-restore-test`, when an `ObjectStore` has no CronJob `<cluster>-restore-test`, or when a test CronJob is suspended.
 - **Run one test by hand.** `kubectl -n danielpetty-com-pixelfed create job --from=cronjob/<name> <name>-manual`, then `kubectl -n danielpetty-com-pixelfed logs -f job/<name>-manual`. Delete the Job afterwards.
+
+## Design Base of the Pages
+
+The gallery page and the two pages of the event stream (the timeline and a note) have one look: the concept
+"phosphor session" of the design base of [dan-petty/devops-cli](https://github.com/dan-petty/devops-cli)
+(`docs/DESIGN.md`, "Phosphor layer"). The light form is a paper teletype printout. The dark form is a phosphor CRT.
+The form follows the color setting of the visitor.
+
+The base is five CSS files: `tokens-base.css`, `tokens-light.css`, `tokens-dark.css`, `tokens-dark-explicit.css` and
+`phosphor.css`. A page loads them in this order from its own origin, before its own style sheet. Each page set keeps
+a copy, and the two copies are equal:
+
+| Page set | Copy of the base | Own style sheet |
+| :--- | :--- | :--- |
+| Gallery | `k8s/pixelfed/gallery/site/` (in the ConfigMap `pixelfed-gallery-site`) | `gallery.css` |
+| Event stream | `services/event-stream/src/static/design/` (in the image) | `src/static/style.css` |
+
+Do not edit the five files. To update them, run the command of devops-cli for each copy:
+
+```bash
+devops design export --out k8s/pixelfed/gallery/site
+devops design export --out services/event-stream/src/static/design
+```
+
+A page uses the components of the base by their `phosphor-` classes: the menu bar, the section rule, the screen
+panel, the cards and the buttons. An own style sheet gives no rule to such a class. It reads each color, font,
+length and time from a variable of the base, and it declares no variable. `make test` checks these rules
+(`services/event-stream/tests/test_design_base.py`). The pages of the event stream load no file from another
+origin, so their text shows in the system faces that the font variables name after the Source faces.
 
 ## Operational Runbook
 

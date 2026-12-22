@@ -55,14 +55,6 @@ When the rows change, the page SHALL scroll so that the first tile in view stays
 - **WHEN** `scrollShift` gets the same boxes, and the top of the grid is at or below the top of the window
 - **THEN** the result is 0
 
-### Requirement: The colors of the desert southwest in two forms
-The page SHALL use the palette of `gallery.css` in a light form and a dark form, and it SHALL follow the color setting of the visitor. Text SHALL have a contrast of 4.5:1 or more on its ground. The viewer SHALL show a photo on a black ground in each form.
-
-#### Scenario: The two forms in a browser
-- **WHEN** a browser with the light color setting, and then with the dark color setting, opens `/gallery/`
-- **THEN** the ground of the page is bone (`#f4ede2`) with the light setting and night (`#16110e`) with the dark setting
-- **AND** the proof is a check in a browser, with no test that reads a value of the style sheet
-
 ### Requirement: A change of the page shows at the next load
 Each reply for a file below `/gallery/` SHALL reach the browser with the header `Cache-Control: private, no-cache`. A browser then asks the origin at each load, Cloudflare keeps no copy, and the files of one load are of one version.
 
@@ -70,3 +62,36 @@ Each reply for a file below `/gallery/` SHALL reach the browser with the header 
 - **WHEN** a client reads `/gallery/gallery.css` on the host two times
 - **THEN** each reply has `cache-control: private, no-cache`, and `cf-cache-status` is `BYPASS`
 - **AND** the proof is a live check, with no test that reads the manifest: `curl -sI https://<host>/gallery/gallery.css`
+
+### Requirement: The gallery style sheet reads the variables of the design base
+The style sheet `gallery.css` SHALL take each color, font, length and time from a variable of the design base. It SHALL declare no variable, and it SHALL give no rule to a `phosphor-` class.
+
+#### Scenario: No literal value in the gallery style sheet
+- **WHEN** a test parses `k8s/pixelfed/gallery/site/gallery.css`
+- **THEN** each color, font, length and time is a variable that the token files of the design base declare
+- **AND** the style sheet declares no variable, and no selector names a `phosphor-` class
+
+### Requirement: The gallery page loads the design base and uses its components
+The gallery page SHALL load the five files of the design base from its own folder, in their order, before `gallery.css`. It SHALL mark the menu bar, the screen panel and the button with classes of the design base, and `gallery.js` SHALL give each category the class of a menu item.
+
+#### Scenario: The links and the classes of the gallery page
+- **WHEN** a test reads `k8s/pixelfed/gallery/site/index.html` and `k8s/pixelfed/gallery/site/gallery.js`
+- **THEN** the page links `tokens-base.css`, `tokens-light.css`, `tokens-dark.css`, `tokens-dark-explicit.css` and `phosphor.css` in this order before `gallery.css`, and each file is in the folder
+- **AND** the page has the classes `phosphor-menu`, `phosphor-screen` and `phosphor-button`, the script has the class `phosphor-menu__item`, and `phosphor.css` defines each `phosphor-` class that they use
+
+### Requirement: The look of the design base in two forms
+The page SHALL have the look of the design base in a light form and a dark form, and it SHALL follow the color setting of the visitor. Text SHALL have a contrast of 4.5:1 or more on its ground. The viewer SHALL show a photo on the screen color of the design base in each form.
+
+#### Scenario: The two forms in a browser
+- **WHEN** a browser with the light color setting, and then with the dark color setting, opens `/gallery/`
+- **THEN** the ground of the page is the background color of the design base: `#ffffff` with the light setting and `#151514` with the dark setting
+- **AND** each text color has a contrast of 4.5:1 or more on its ground
+- **AND** the proof is a check in a browser, with no test that reads a value of the style sheet
+
+### Requirement: No sideways scroll on the gallery page
+The gallery page SHALL have no horizontal scroll at a window width of 400 px and of 1280 px, in the light form and in the dark form.
+
+#### Scenario: The width of the gallery page in a browser
+- **WHEN** a browser opens `/gallery/` at a width of 400 px and of 1280 px, with the light color setting and with the dark color setting
+- **THEN** the scroll width of the document is not more than the width of the window
+- **AND** the proof is a check in a browser

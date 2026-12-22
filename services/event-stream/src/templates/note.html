@@ -3,18 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>{{ item.title }}</title>
 <link rel="alternate" type="application/activity+json" href="{{ note_id }}">
+<!-- The design base, written by `devops design export` of dan-petty/devops-cli. Keep this order. -->
+<link rel="stylesheet" href="/static/design/tokens-base.css">
+<link rel="stylesheet" href="/static/design/tokens-light.css">
+<link rel="stylesheet" href="/static/design/tokens-dark.css">
+<link rel="stylesheet" href="/static/design/tokens-dark-explicit.css">
+<link rel="stylesheet" href="/static/design/phosphor.css">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<main>
-<article>
+<main class="wrap note-page">
+<article class="phosphor-screen">
 <h1>{{ item.title }}</h1>
 <p>{{ item.content }}</p>
 <p><time datetime="{{ item.published_at }}">{{ item.published_at }}</time></p>
 </article>
-<p><a href="/">Back to the timeline</a></p>
+<p><a class="phosphor-button phosphor-button--ghost" href="/"><span class="phosphor-button__prompt" aria-hidden="true">&lt;</span>Back to the timeline</a></p>
 </main>
 </body>
 </html>

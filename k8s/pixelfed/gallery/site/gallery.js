@@ -160,7 +160,7 @@ function renderTags() {
   const buttons = [["All", null], ...tags.map((tag) => [`#${tag}`, tag])].map(([label, tag]) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "tag";
+    button.className = "phosphor-menu__item tag";
     button.textContent = label;
     button.setAttribute("aria-pressed", String(filter === tag));
     button.addEventListener("click", () => {

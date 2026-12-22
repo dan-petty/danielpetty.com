@@ -6,6 +6,15 @@
   <meta name="color-scheme" content="light dark">
   <title>Daniel Petty Photos</title>
   <meta name="description" content="Outdoor adventure, wildlife, panoramic landscape and timelapse photography by Daniel Petty.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;600&amp;family=Source+Sans+3:wght@400;600&amp;display=swap">
+  <!-- The design base, written by `devops design export` of dan-petty/devops-cli. Keep this order. -->
+  <link rel="stylesheet" href="tokens-base.css">
+  <link rel="stylesheet" href="tokens-light.css">
+  <link rel="stylesheet" href="tokens-dark.css">
+  <link rel="stylesheet" href="tokens-dark-explicit.css">
+  <link rel="stylesheet" href="phosphor.css">
   <link rel="stylesheet" href="gallery.css">
   <!-- Renovate (manager html) updates the version and the integrity value of this tag. -->
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/6.1.1/openseadragon.min.js" integrity="sha512-JpQ9oAv9oa446xKS3oEbeEZThqrTktwlVFA1BCYjxei6ckmjnTLNzXiIX708rmElelb2Y/YzvgdRn3PkgWsJZw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -13,32 +22,32 @@
 </head>
 <!-- The page shows the public posts of each account. With a user name in data-account, it shows only that account. -->
 <body data-account="">
-  <header class="top">
-    <h1>Daniel Petty Photos</h1>
-    <nav id="tags" class="tags" aria-label="Categories"></nav>
+  <header class="phosphor-menu top">
+    <h1 class="phosphor-menu__brand">Daniel Petty Photos<span class="phosphor-menu__cursor" aria-hidden="true"></span></h1>
+    <nav id="tags" class="phosphor-menu__list" aria-label="Categories"></nav>
   </header>
 
   <main>
-    <p id="status" class="status" role="status">Loading the photos.</p>
+    <p id="status" class="phosphor-screen status" role="status">Loading the photos.</p>
     <div id="grid" class="grid"></div>
   </main>
 
   <footer class="foot">
-    <a id="profile" hidden>Profile on Pixelfed</a>
+    <a id="profile" class="phosphor-button phosphor-button--ghost" hidden><span class="phosphor-button__prompt" aria-hidden="true">&gt;</span>Profile on Pixelfed</a>
   </footer>
 
   <div id="viewer" class="viewer" role="dialog" aria-modal="true" aria-label="Viewer" hidden>
     <div id="stage" class="stage"></div>
-    <div class="bar">
+    <div class="phosphor-menu bar">
       <p id="caption" class="caption"></p>
-      <div class="tools">
-        <a id="post" class="tool">Post</a>
-        <a id="original" class="tool">Full file</a>
-        <button id="zoom-out" class="tool" type="button" aria-label="Zoom out">&minus;</button>
-        <button id="zoom-in" class="tool" type="button" aria-label="Zoom in">+</button>
-        <button id="fit" class="tool" type="button">Fit</button>
-        <button id="fullscreen" class="tool" type="button">Fullscreen</button>
-        <button id="close" class="tool" type="button">Close</button>
+      <div class="phosphor-menu__list">
+        <a id="post" class="phosphor-menu__item tool">Post</a>
+        <a id="original" class="phosphor-menu__item tool">Full file</a>
+        <button id="zoom-out" class="phosphor-menu__item tool" type="button" aria-label="Zoom out"><span class="phosphor-menu__bracket" aria-hidden="true">[</span><span class="phosphor-menu__key">&minus;</span><span class="phosphor-menu__bracket" aria-hidden="true">]</span></button>
+        <button id="zoom-in" class="phosphor-menu__item tool" type="button" aria-label="Zoom in"><span class="phosphor-menu__bracket" aria-hidden="true">[</span><span class="phosphor-menu__key">+</span><span class="phosphor-menu__bracket" aria-hidden="true">]</span></button>
+        <button id="fit" class="phosphor-menu__item tool" type="button">Fit</button>
+        <button id="fullscreen" class="phosphor-menu__item tool" type="button">Fullscreen</button>
+        <button id="close" class="phosphor-menu__item tool" type="button">Close</button>
       </div>
     </div>
     <button id="previous" class="step previous" type="button" aria-label="Previous">&lsaquo;</button>

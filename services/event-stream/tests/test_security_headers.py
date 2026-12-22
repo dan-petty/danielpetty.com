@@ -88,6 +88,13 @@ def test_policy_blocks_inline_code_and_unknown_origins() -> None:
     assert "*" not in CONTENT_SECURITY_POLICY.split()
 
 
+def test_policy_allows_no_outside_origin() -> None:
+    """The pages load each file from this origin, so the policy names no other origin."""
+    sources = [source for sources in _directives(CONTENT_SECURITY_POLICY).values() for source in sources]
+
+    assert [source for source in sources if source not in {"'self'", "'none'"}] == []
+
+
 @pytest.mark.parametrize("template", ["index.html", "note.html"])
 def test_page_templates_load_only_what_the_policy_allows(template: str) -> None:
     """Each page has no inline code and loads only from allowed origins."""
