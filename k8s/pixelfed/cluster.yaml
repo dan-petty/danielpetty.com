@@ -8,7 +8,11 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
-  instances: 1
+  # Two instances on two worker nodes: a replica streams from the primary and holds its own copy of
+  # the data (#109). When the primary needs a restart or its node is drained, the operator first
+  # moves the primary to the replica.
+  instances: 2
+  primaryUpdateMethod: switchover
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie@sha256:098d55e73d851849dc7eb0cc4d7f2c93c33c57696bcccccedbde746641e21b54
   storage:
     storageClass: local-path-retain
@@ -19,6 +23,8 @@ spec:
       owner: pixelfed
   enableSuperuserAccess: false
   affinity:
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
     nodeAffinity:
       requiredDuringSchedulingIgnoredDuringExecution:
         nodeSelectorTerms:

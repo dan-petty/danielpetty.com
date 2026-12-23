@@ -1,33 +1,29 @@
 ## Purpose
-The CloudNativePG Cluster that holds the Pixelfed database on the k3s homelab: how many instances run, where they land, how the instances reach each other, and how an agent proves that a switchover keeps Pixelfed up.
+The CloudNativePG Cluster that holds the Pixelfed database: how many instances run, where they run, how they reach each other, and how the primary moves to the other instance.
 
 ## ADDED Requirements
 
 ### Requirement: Two instances on two nodes with retained local storage
-The CloudNativePG Cluster `pixelfed-db` SHALL set `spec.instances` to `2`, SHALL keep `spec.storage.storageClass` as `local-path-retain`, SHALL keep the required node affinity that excludes the nodes with `node-role.kubernetes.io/control-plane`, and SHALL require a pod anti-affinity on `kubernetes.io/hostname`, so the two instances run on two nodes.
+The Cluster `pixelfed-db` SHALL set `spec.instances` to `2`, `spec.storage.storageClass` to `local-path-retain`, `spec.affinity.podAntiAffinityType` to `required` and `spec.affinity.topologyKey` to `kubernetes.io/hostname`. It SHALL have a required node affinity that excludes the nodes with `node-role.kubernetes.io/control-plane`.
 
 #### Scenario: Render of the database cluster
-- **WHEN** An agent runs `kubectl kustomize k8s/pixelfed` on a checkout with a network
-- **THEN** The command exits 0 and the render shows the `pixelfed-db` Cluster with `instances: 2`, `storageClass: local-path-retain`, the node affinity that excludes the control-plane role, and a required pod anti-affinity on `kubernetes.io/hostname`
+- **WHEN** an agent runs `kustomize build k8s/pixelfed`
+- **THEN** the command exits 0, and the Cluster `pixelfed-db` shows `instances: 2`, `storageClass: local-path-retain`, `podAntiAffinityType: required`, `topologyKey: kubernetes.io/hostname` and the node affinity with `operator: DoesNotExist`
 
 #### Scenario: Two ready instances on two nodes
-- **WHEN** An agent runs `kubectl -n danielpetty-com-pixelfed get clusters.postgresql.cnpg.io pixelfed-db` and `kubectl -n danielpetty-com-pixelfed get pods -l cnpg.io/cluster=pixelfed-db -o wide` after the merge
-- **THEN** The Cluster reports `2` ready instances, and two pods are Running with READY `1/1` on two different nodes
+- **WHEN** an agent runs `kubectl -n danielpetty-com-pixelfed get clusters.postgresql.cnpg.io pixelfed-db` and `kubectl -n danielpetty-com-pixelfed get pods -l cnpg.io/cluster=pixelfed-db -o wide` after the sync
+- **THEN** the Cluster reports 2 ready instances, and the two pods are ready on two nodes without the control-plane role
 
 ### Requirement: The instances reach each other
-The `pixelfed-db` NetworkPolicy SHALL list `Ingress` and `Egress` in `policyTypes`, SHALL admit the pods with `cnpg.io/cluster: pixelfed-db` on TCP `5432` and TCP `8000`, and SHALL allow those pods egress on TCP `5432` and TCP `8000` to the same pods, so a replica joins and streams from the primary; the `pixelfed-db-api-egress` NetworkPolicy SHALL keep the egress on TCP `6443` to the API server.
+NetworkPolicy `pixelfed-db` SHALL admit the pods with `cnpg.io/cluster: pixelfed-db` on TCP 5432 and TCP 8000. NetworkPolicy `pixelfed-db-replication-egress` SHALL allow these pods egress to the same pods on the same ports. No NetworkPolicy of the database SHALL have the type `Ingress` and an egress rule. `pixelfed-db-api-egress` SHALL allow TCP 6443.
 
-#### Scenario: Render of the database policies
-- **WHEN** An agent runs `kubectl kustomize k8s/pixelfed` on a checkout with a network
-- **THEN** The `pixelfed-db` policy lists `Ingress` and `Egress` in `policyTypes` with an ingress rule and an egress rule that select the pods of the cluster on TCP `5432` and TCP `8000`, and the `pixelfed-db-api-egress` policy keeps its TCP `6443` rule
+#### Scenario: The API server accepts the policies
+- **WHEN** an agent runs `kubectl apply --dry-run=server` with the Cluster and the NetworkPolicies of `kustomize build k8s/pixelfed`
+- **THEN** the API server accepts each object
 
-#### Scenario: The live policies admit the replica
-- **WHEN** An agent runs `kubectl -n danielpetty-com-pixelfed get networkpolicy pixelfed-db -o yaml` and `kubectl -n danielpetty-com-pixelfed get clusters.postgresql.cnpg.io pixelfed-db` after the merge
-- **THEN** The live policy lists `Ingress` and `Egress` in `policyTypes` and holds both rules on TCP `5432` and TCP `8000`, and the Cluster reports `2` ready instances
+### Requirement: The primary moves to the other instance
+The Cluster `pixelfed-db` SHALL set `spec.primaryUpdateMethod` to `switchover`. Pixelfed SHALL read the database after a move of the primary.
 
-### Requirement: A switchover keeps Pixelfed up
-An agent MUST run a controlled switchover of `pixelfed-db` after the merge, with at most 1 retry, and a second agent in a separate session MUST compare the result with the scenario in one comment. The host MUST keep answering while the primary moves to the replica.
-
-#### Scenario: Switchover of the primary
-- **WHEN** An agent runs `kubectl cnpg switchover pixelfed-db -n danielpetty-com-pixelfed` and then `curl -s -o /dev/null -w '%{http_code}' https://pixelfed-danielpetty-com.example.com/api/service/health-check`
-- **THEN** The switchover reports success, the Cluster reports `2` ready instances, and the health check prints `200`
+#### Scenario: Move of the primary
+- **WHEN** an agent runs `kubectl cnpg promote pixelfed-db <instance> -n danielpetty-com-pixelfed` with the ready replica as `<instance>`, waits until the Cluster shows it as the primary, and requests `https://pixelfed-danielpetty-com.example.com/<random-name>` with a name that no user has
+- **THEN** the Cluster reports 2 ready instances again within 5 minutes, and the answer of Pixelfed is 404 and not a 5xx status

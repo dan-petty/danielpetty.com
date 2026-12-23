@@ -35,6 +35,17 @@ spec:
       ports:
         - protocol: TCP
           port: 9187
+    # The other instance: replication (5432) and the isolation check of the primary (8000). A
+    # primary with no contact to the API server and to the other instance stops itself.
+    - from:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: pixelfed-db
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 8000
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -113,6 +124,33 @@ spec:
       ports:
         - protocol: TCP
           port: 6443
+---
+# Each instance of the database opens the two ports of the other instance (policy pixelfed-db). The
+# rule has its own policy, because the cluster refuses a policy with the type Ingress and an egress
+# rule. The default policy of the namespace gives the pods CoreDNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pixelfed-db-replication-egress
+  labels:
+    app.kubernetes.io/name: pixelfed-db
+    app.kubernetes.io/part-of: pixelfed
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: pixelfed-db
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: pixelfed-db
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 8000
 ---
 # The Barman Cloud plugin runs as a sidecar in the database pod, and it sends the base backups and
 # the WAL files to the object store. The namespace denies egress by default, and the store admits
