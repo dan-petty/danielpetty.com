@@ -1,10 +1,10 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# The monthly restore tests of the backups of namespace danielpetty-com-pixelfed (#224). Each object
-# names its namespace. The ConfigMaps hold the Python programs and the scratch Cluster template: a
-# generated ConfigMap gets a hash in its name, so a change of a program changes the CronJob that
-# reads it, and the next run uses the new program.
+# The monthly restore tests of the backups of the namespaces danielpetty-com-pixelfed (#224) and
+# danielpetty-com (#33). Each object names its namespace. The ConfigMaps hold the Python programs
+# and the scratch Cluster template: a generated ConfigMap gets a hash in its name, so a change of a
+# program changes the CronJob that reads it, and the next run uses the new program.
 resources:
   - k8up-cronjob.yaml
   - database-cronjob.yaml
@@ -14,6 +14,13 @@ configMapGenerator:
     namespace: danielpetty-com-pixelfed
     files:
       - restore-volume.py
+  - name: restore-volume
+    namespace: danielpetty-com
+    files:
+      - restore-volume.py
+    options:
+      labels:
+        app.kubernetes.io/part-of: event-stream
   - name: restore-database
     namespace: danielpetty-com-pixelfed
     files:

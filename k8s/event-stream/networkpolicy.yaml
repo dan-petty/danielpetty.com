@@ -50,3 +50,35 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+---
+# The pods of the K8up jobs of Schedule event-stream-backup (backup.yaml). K8up gives each of them the
+# label `k8upjob: "true"`. The default policy gives them CoreDNS. They send the copy to the object
+# store. Through the API server they run the backup command in the event-stream pod and write the
+# Snapshot objects. The API server has a node address, which no selector names, and kube-router sees
+# its port after the Service translation, so the rule is an ipBlock on port 6443.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: event-stream-backup-egress
+spec:
+  podSelector:
+    matchLabels:
+      k8upjob: "true"
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: object-store
+      ports:
+        - protocol: TCP
+          port: 8333
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.169.254/32
+      ports:
+        - protocol: TCP
+          port: 6443

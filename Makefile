@@ -2,7 +2,7 @@
 # Makefile — danielpetty.com Fediverse Stack Management
 # ==============================================================================
 
-.PHONY: help up down restart logs status test test-alerts test-gallery-page test-gallery-tiler lint k8s-policy dashboards dashboards-check backup clean
+.PHONY: help up down restart logs status test test-alerts test-gallery-page test-gallery-tiler lint k8s-policy dashboards dashboards-check clean
 
 help:
 	@echo "Available commands for danielpetty.com:"
@@ -19,7 +19,6 @@ help:
 	@echo "  make k8s-policy      - Test the Rego policies of policy/ and check the render of k8s/ with conftest, unit-test the restore test programs"
 	@echo "  make dashboards      - Regenerate Grafana dashboards and SLO rules"
 	@echo "  make dashboards-check - Check generated dashboards and SLO rules for drift"
-	@echo "  make backup          - Dump databases and archive persistent state"
 	@echo "  make clean           - Remove temporary files and caches"
 
 up:
@@ -73,9 +72,6 @@ k8s-policy:
 	conftest verify -p policy
 	kustomize build k8s | conftest test --combine --all-namespaces --parser yaml -p policy -
 	python3 -m unittest discover -s k8s/backup/restore-test -p 'test_*.py'
-
-backup:
-	./scripts/backup.sh
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +
