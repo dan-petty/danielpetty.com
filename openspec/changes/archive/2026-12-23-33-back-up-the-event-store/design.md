@@ -33,4 +33,4 @@
 
 - [The annotation goes live before the image that holds the command] → the cluster pins the image digest in dan-petty/homelab, and Renovate updates it after the image push. A backup that runs before the update fails. The follow-up starts the first backup only after the update.
 - [A lost restic password makes each snapshot unreadable] → the secret store keeps the value with `IfNotExists` and `deletionPolicy: None`, and a person keeps a copy outside the cluster.
-- [The command runs in the container of the service] → it uses about 37 MiB. The container uses at most 89 MiB of its limit of 173 MiB.
+- [The command runs in the container of the service] → it uses about 39 MiB. The container uses at most 89 MiB of its limit of 173 MiB.
