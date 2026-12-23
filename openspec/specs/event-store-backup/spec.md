@@ -42,7 +42,7 @@ Secret `danielpetty-com/backup-restic` SHALL come from a `Password` generator, a
 - **THEN** the output shows `SecretSynced`, and the agent never prints the value
 
 ### Requirement: The backup pods have only the access that they need
-The K8up pods of namespace `danielpetty-com` SHALL have egress to CoreDNS, to namespace `object-store` on TCP 8333 and to the API server on TCP 6443, and to nothing else. They SHALL run as user 1001 and meet the Pod Security level `restricted`.
+The K8up pods of namespace `danielpetty-com` SHALL have egress to CoreDNS, to namespace `object-store` on TCP 8333 and to TCP 6443 of each IPv4 address except the metadata address `169.254.169.254`, because no selector names the API server. They SHALL have no other egress. They SHALL run as user 1001 and meet the Pod Security level `restricted`.
 
 #### Scenario: The API server admits the objects
 - **WHEN** an agent runs `kubectl apply --dry-run=server` on the render of namespace `danielpetty-com` and on a pod with the template of `PodConfig` `event-stream-backup`

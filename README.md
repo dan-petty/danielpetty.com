@@ -439,7 +439,9 @@ The snapshot holds one file, `/danielpetty-com-event-stream.db`. K8up writes it 
          type: RuntimeDefault
      containers:
        - name: restore
-         image: ghcr.io/dan-petty/danielpetty.com/event-stream:main
+         # The image with the digest that the Deployment names. This command prints it:
+         # kubectl -n danielpetty-com get deployment event-stream -o jsonpath='{.spec.template.spec.containers[0].image}'
+         image: ghcr.io/dan-petty/danielpetty.com/event-stream@sha256:<digest>
          securityContext:
            allowPrivilegeEscalation: false
            readOnlyRootFilesystem: true

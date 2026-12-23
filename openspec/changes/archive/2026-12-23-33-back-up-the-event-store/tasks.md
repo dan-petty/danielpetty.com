@@ -30,7 +30,7 @@ Kind: documents and a deletion.
 
 ## Workflow follow-up
 
-- Pending an agent: after the image digest of `event-stream` in dan-petty/homelab names the image of this change, start one backup with a K8up `Backup` that has the `backend` and the `podConfigRef` of the Schedule. It ends `Succeeded`, and the log line `backup finished` has `"errors": 0`. Then run `kubectl -n danielpetty-com create job --from=cronjob/k8up-restore-test k8up-restore-test-manual`. It ends `Complete`. A comment on #33 gives the row counts.
+- Pending an agent: after the `event-stream` pod runs the image of this change, and less than 1 hour after the merge, start one backup with a K8up `Backup` that has the `backend` and the `podConfigRef` of the Schedule. It ends `Succeeded`, and the log line `backup finished` has `"errors": 0`. Then run `kubectl -n danielpetty-com create job --from=cronjob/k8up-restore-test k8up-restore-test-manual`. It ends `Complete`. A comment on #33 gives the row counts.
 - Pending an agent: on the day after the merge, `kubectl -n danielpetty-com get prunes.k8up.io` shows a prune that `Succeeded`, and Prometheus has `k8up_jobs_successful_counter{exported_namespace="danielpetty-com",jobType="backup"}`.
 - Pending a person: keep a copy of the `password` of Secret `danielpetty-com/backup-restic` outside the cluster, because only a person sees a secret value. This does not block the merge.
 - Pending a person: the merge of the pull request.
