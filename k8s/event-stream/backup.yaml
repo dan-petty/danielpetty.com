@@ -1,0 +1,116 @@
+# The backup of the event store (#33). The notes of POST /api/notes exist only in the SQLite file
+# /data/events.db of claim event-stream-data. Each day a K8up job runs the command
+# `python -m src.backup` (`k8up.io/backupcommand`, deployment.yaml) in the event-stream container and
+# sends the stdout to the restic repository in the bucket backups-danielpetty-com, as the file
+# /danielpetty-com-event-stream.db. The command makes a consistent copy with the online backup API of
+# SQLite (services/event-stream/src/backup.py). The store is in WAL mode, so a copy of the live file
+# is not consistent: the claim must not get the annotation `k8up.io/backup`.
+#
+# The times are UTC. The job of dan-petty/homelab that copies each bucket backups-* to the NAS runs
+# at 06:00, so the backup of 03:00 leaves the cluster on the same day.
+#
+# The pod template of each backup, prune and check job. The namespace enforces the Pod Security level
+# `restricted`. A backup mounts no claim. A Restore writes into the claim (README.md, "Restore the Event
+# Store"), so the pod runs as user and group 1001 of the event-stream container. K8up gives the pod an
+# emptyDir for /tmp and for the restic cache, so the root filesystem is read-only. A PodConfig
+# replaces the resources of the Schedule, so the container sets them here.
+#
+# The init container `wait-for-object-store` waits for the S3 port of the object store before restic
+# dials it, as in k8s/pixelfed/backup.yaml (#252). `make k8s-policy` fails without it
+# (policy/backup.rego).
+apiVersion: k8up.io/v1
+kind: PodConfig
+metadata:
+  name: event-stream-backup
+spec:
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-object-store
+          image: docker.io/library/busybox:1.38.0@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              end=$(($(date +%s) + 300))
+              until nc -z -w 3 seaweedfs-s3.object-store.svc.cluster.local 8333; do
+                if [ "$(date +%s)" -ge "$end" ]; then
+                  echo "no connection to seaweedfs-s3.object-store.svc.cluster.local:8333 in 300 s"
+                  exit 1
+                fi
+                echo "waiting for seaweedfs-s3.object-store.svc.cluster.local:8333"
+                sleep 1
+              done
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+      containers:
+        # K8up sets the name, the image and the command of the container.
+        - name: k8up
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+---
+# The prune runs each day, so a snapshot outside the retention stays at most one day. It keeps the
+# last snapshot of each of 7 days, of each of 4 weeks and of each of 3 months. The months help when a
+# person finds a bad write late, because no other source gives the notes again. The check runs each
+# Sunday and reads the structure of the repository. K8up waits for the other jobs of its repository,
+# so the three do not overlap.
+apiVersion: k8up.io/v1
+kind: Schedule
+metadata:
+  name: event-stream-backup
+spec:
+  backend:
+    repoPasswordSecretRef:
+      name: backup-restic
+      key: password
+    s3:
+      endpoint: http://seaweedfs-s3.object-store.svc.cluster.local:8333
+      bucket: backups-danielpetty-com
+      # The tenant chart makes this Secret.
+      accessKeyIDSecretRef:
+        name: object-store-backup
+        key: accessKey
+      secretAccessKeySecretRef:
+        name: object-store-backup
+        key: secretKey
+  podConfigRef:
+    name: event-stream-backup
+  backup:
+    schedule: "0 3 * * *"
+  prune:
+    schedule: "0 5 * * *"
+    retention:
+      keepDaily: 7
+      keepWeekly: 4
+      keepMonthly: 3
+  check:
+    schedule: "0 6 * * 0"

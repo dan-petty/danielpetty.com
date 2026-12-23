@@ -11,6 +11,7 @@ resources:
   - ingress.yaml
   - networkpolicy.yaml
   - secrets.yaml
+  - backup.yaml
 
 components:
   - https://github.com/dan-petty/infra//k8s/components/monitoring-scrape?ref=v0.44.4

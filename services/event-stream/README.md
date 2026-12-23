@@ -34,6 +34,10 @@ The image starts uvicorn with `--timeout-graceful-shutdown 20` and `--no-access-
 
 The pod grace period is 30 s, so the process stops before SIGKILL. The access log is off, because each access line holds the client address.
 
+## Backup
+
+`python -m src.backup` writes a consistent copy of the store at `EVENT_DB_PATH` to stdout. It uses the online backup API of SQLite, so the service can write during the copy. It keeps the copy in a temporary directory under `TMPDIR` and deletes it before it exits. On an error, it writes nothing to stdout and exits with a code other than 0. K8up runs the command each day in the container ([README.md](../../README.md), "Backup and Restore").
+
 ## Settings
 
 The service reads its settings from environment variables when it starts (`pydantic-settings`, `src/settings.py`). The service does not start when a required setting is missing or when a value is not valid. The error names the setting and does not show the values. An empty variable counts as unset, so the default applies.

@@ -20,6 +20,9 @@ spec:
         prometheus.io/scrape: "true"
         prometheus.io/port: "9090"
         prometheus.io/path: "/metrics"
+        # K8up runs the command in this container and stores its stdout (backup.yaml).
+        k8up.io/backupcommand: python -m src.backup
+        k8up.io/file-extension: .db
     spec:
       serviceAccountName: event-stream
       automountServiceAccountToken: false

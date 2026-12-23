@@ -34,7 +34,7 @@ This document describes the architectural layout, communication flows, protocols
                   │   └───────────────────┬──────────────────┘   │
                   │                       │ ReadWriteOnce        │
                   │   ┌───────────────────▼──────────────────┐   │
-                  │   │  local-path-retain PersistentVolume  │   │
+                  │   │  longhorn PersistentVolume, 2 copies │   │
                   │   │   • SQLite Storage (/data/events.db) │   │
                   │   └──────────────────────────────────────┘   │
                   └──────────────────────────────────────────────┘
@@ -203,7 +203,7 @@ The hosted deployment runs Pixelfed web pods on the cluster in namespace `daniel
 Traffic routes to `pixelfed-danielpetty-com.<domain>` through Traefik and Cloudflare Access.
 Federation is disabled (`ACTIVITY_PUB=false`) on this temporary host.
 The move to the final domain will be a new installation.
-The workload persists uploads and setup markers to PVC `pixelfed-storage` on `local-path-retain` (20Gi).
+The workload persists uploads and setup markers to PVC `pixelfed-storage` on `longhorn` (20Gi).
 Database migrations only move forward.
 A downgrade after a migration requires a point-in-time restore (#34).
 The database goes to the object store of the cluster with the Barman Cloud plugin (WAL and a daily base backup, 30 days), and the media claim goes there with K8up (a daily backup, 7 daily and 4 weekly snapshots). `README.md` ("Backup and Restore") holds the restore steps.
@@ -249,7 +249,7 @@ The route `/gallery` sets `Cache-Control: private, no-cache`. The files of the p
 2. **Network Isolation**: All internal container communications occur on the isolated Docker bridge network `fediverse-net`. In local development, services publish loopback ports on `127.0.0.1`.
 3. **Scoped Secrets**: The Pixelfed containers read only `pixelfed.env` (mounted at `/var/www/.env`, which holds the generated `APP_KEY`) and the database credentials. They do not get the stack `.env` file, so the Event Stream `GITHUB_TOKEN` stays out of Pixelfed.
 4. **Bounded Input Truncation**: Harvester content buffers are capped at 500 characters to prevent database bloat and memory exhaustion.
-5. **Automated Backups**: Backups retain 14 days of compressed PostgreSQL dumps and SQLite database snapshots.
+5. **Cluster Backups**: K8up sends a consistent copy of the event store and the files of `pixelfed-storage` to the object store of the cluster each day. The Barman Cloud plugin of CloudNativePG sends the WAL and a daily base backup of `pixelfed-db`. A daily job of dan-petty/homelab copies the backup buckets to a NAS outside the cluster. A monthly test restores each backup. `README.md` ("Backup and Restore") gives the times, the retention and the restore steps.
 6. **Content-Security-Policy**: The `event-stream` app sets the policy on each of its own responses (`src/security.py`). Thus the policy holds behind Traefik on k3s, or with no proxy. Pixelfed does not get it. The policy allows scripts from the same origin only. It allows styles from the same origin and `https://fonts.googleapis.com`, and fonts from the same origin and `https://fonts.gstatic.com`: the pages load the Source faces of the design base from Google Fonts. It allows no inline script or style.
 7. **Output Escaping**: The timeline puts activity text into the page with `textContent` only, and it makes a link only for an `http:` or `https:` URL. The ActivityPub Note escapes the title, content and URL before it puts them into its HTML `content`. Jinja2 templates with autoescape render the timeline page and the note page, so a setting or a note cannot add markup to them.
 8. **Private Metrics Port**: The `event-stream` service serves its Prometheus metrics on port 9090, not on the app port 8000. Traefik routes port 8000 to the app, so the app has no `/metrics` route. No proxy routes port 9090, and Compose maps it to no host port.
@@ -264,7 +264,7 @@ The hosted `event-stream` service relies on the following infrastructure compone
 |---|---|---|---|
 | Cloudflare Tunnel | Public ingress | Tunnel disconnects | Edge returns 502. Tunnel reconnects automatically. |
 | Traefik Ingress | Ingress routing | Controller pod fails | Traffic stops. Kubernetes restarts Traefik daemon. |
-| Local-Path Volume | SQLite storage | Volume mount failure | Pod enters CrashLoopBackOff. Data remains on disk. |
+| Longhorn Volume | SQLite storage | Volume mount failure | The pod stays in `ContainerCreating`. The data stays in two copies on the storage nodes, and in the daily backup. |
 | External Secrets | Secret sync | Operator fails | Pod waits for Secret. Sync resumes when operator recovers. |
 | Upstream Feeds | Event sources | Network timeout or 5xx | Harvester retries next tick. Alert fires after 1 hour. |
 | CoreDNS | DNS egress | DNS failure | Harvester egress fails. Health probes continue to pass. |
@@ -277,7 +277,7 @@ This section records architectural exceptions approved for the hosted deployment
 
 - **RL1 (Single Replica and No PodDisruptionBudget)**:
   The `event-stream` Deployment specifies `replicas: 1` and does not configure a PodDisruptionBudget.
-  The service uses an embedded SQLite database on a `ReadWriteOnce` `local-path` volume.
+  The service uses an embedded SQLite database on a `ReadWriteOnce` `longhorn` volume.
   SQLite does not support concurrent multi-pod writers.
   A PodDisruptionBudget on a single-replica workload blocks voluntary node drains.
   The RL1 exception records this constraint.
@@ -287,12 +287,6 @@ This section records architectural exceptions approved for the hosted deployment
   The architecture does not use a separate worker pod or a distributed task queue.
   This design keeps resource usage low for a personal workload.
   The WK1 exception records this in-process worker model.
-
-- **ST5 (Single-Node Volume Retention Before Remote Backup)**:
-  The event store persists on one worker node with the `local-path-retain` storage class.
-  Argo CD annotations set `Prune=false` and `Delete=false` on the persistent volume claim.
-  Off-node replication and automated remote backups are deferred to issue #33.
-  The ST5 exception records this single-node storage model until backup automation ships.
 
 - **SC1 (Pixelfed Root Entrypoint)**:
   The Pixelfed image entrypoint starts as root to change file ownership and render templates into `/etc`.

@@ -1,10 +1,11 @@
-# The monthly restore test of the K8up Schedule `pixelfed-storage` (#224). The CronJob
-# `k8up-restore-test` restores the newest snapshot into an emptyDir with restic, compares the
-# restored files with the file list of the snapshot, and checks the known records of its source
-# (restore-volume.py). A Job that ends Failed keeps the last successful time of the CronJob, and
-# kube-state-metrics exports that time, so the alert BackupRestoreTestStale of dan-petty/homelab sees
-# a test that stopped passing. The alert selects the CronJob by its name, so the name is a contract.
-# `make k8s-policy` fails for a Schedule with no CronJob of this name (policy/restore_test.rego).
+# The monthly restore test of each K8up Schedule: `pixelfed-storage` (#224) and `event-stream-backup`
+# (#33). The CronJob `k8up-restore-test` in the namespace of the Schedule restores the newest snapshot
+# into an emptyDir with restic, compares the restored files with the file list of the snapshot, and
+# checks the known records of its source (restore-volume.py). A Job that ends Failed keeps the last
+# successful time of the CronJob, and kube-state-metrics exports that time, so the alert
+# BackupRestoreTestStale of dan-petty/homelab sees a test that stopped passing. The alert selects the
+# CronJob by its name, so the name is a contract. `make k8s-policy` fails for a Schedule with no
+# CronJob of this name (policy/restore_test.rego).
 #
 # The pod. The init container `wait-for-object-store` waits for the S3 port, as each K8up pod does
 # (backup.yaml). The init container `copy-restic` copies the static restic binary of the K8up image
@@ -15,9 +16,10 @@
 # kubelet enforces, and a request of the same size of ephemeral storage, so that the scheduler picks
 # a node with room.
 #
-# The time is UTC: the day 1 of the month at 06:30, after the backup of 03:00 and the check of
-# Sunday at 06:00 (backup.yaml). `--retry-lock 15m` of the program covers a prune that runs late. A
-# run is at most 31 days after the last one, and the alert fires after 35 days.
+# The times are UTC: the day 1 of the month at 06:30 for Pixelfed and the day 6 at 06:30 for the event
+# store, after the backup of 03:00 and the check of Sunday at 06:00 (backup.yaml). `--retry-lock 15m`
+# of the program covers a prune that runs late. A run is at most 31 days after the last one, and the
+# alert fires after 35 days.
 ---
 # The snapshot is the claim `pixelfed-storage`, which K8up reads at /data/pixelfed-storage. The
 # known record is the OAuth key of Pixelfed: it must restore and must not be empty. The scratch size
@@ -198,6 +200,209 @@ metadata:
   namespace: danielpetty-com-pixelfed
   labels:
     app.kubernetes.io/part-of: pixelfed
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: k8up-restore-test
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: object-store
+      ports:
+        - protocol: TCP
+          port: 8333
+---
+# The snapshot of Schedule `event-stream-backup` is the output of the backup command of the event
+# stream, which K8up stores as the file /danielpetty-com-event-stream.db: the namespace, the
+# container and the file extension (#33). The known record is the store: its integrity check says `ok`
+# and it holds one or more rows in `activities`. The scratch size of 2Gi holds a store that fills its
+# claim of 1Gi.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: k8up-restore-test
+  namespace: danielpetty-com
+  labels:
+    app.kubernetes.io/name: k8up-restore-test
+    app.kubernetes.io/component: restore-test
+    app.kubernetes.io/part-of: event-stream
+  annotations:
+    ignore-check.kube-linter.io/no-liveness-probe: >-
+      The container runs to the end and serves no traffic, and the deadline of the Job ends a hung run.
+    ignore-check.kube-linter.io/no-readiness-probe: The container serves no traffic.
+spec:
+  schedule: "30 6 6 * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 86400
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: k8up-restore-test
+        app.kubernetes.io/component: restore-test
+        app.kubernetes.io/part-of: event-stream
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: k8up-restore-test
+            app.kubernetes.io/component: restore-test
+            app.kubernetes.io/part-of: event-stream
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            # Waits for the S3 port before restic dials it (backup.yaml).
+            - name: wait-for-object-store
+              image: docker.io/library/busybox:1.38.0@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
+              imagePullPolicy: IfNotPresent
+              command:
+                - sh
+                - -c
+                - |
+                  end=$(($(date +%s) + 300))
+                  until nc -z -w 3 seaweedfs-s3.object-store.svc.cluster.local 8333; do
+                    if [ "$(date +%s)" -ge "$end" ]; then
+                      echo "no connection to seaweedfs-s3.object-store.svc.cluster.local:8333 in 300 s"
+                      exit 1
+                    fi
+                    echo "waiting for seaweedfs-s3.object-store.svc.cluster.local:8333"
+                    sleep 1
+                  done
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 32Mi
+            # The static restic binary of the K8up image, for the container that has Python.
+            - name: copy-restic
+              image: ghcr.io/k8up-io/k8up:v2.16.1@sha256:f59bfa37c51511d5ad67e53816fb55c62d0e6411890e59bb6b965923129f30b5
+              imagePullPolicy: IfNotPresent
+              command:
+                - cp
+                - /usr/local/bin/restic
+                - /tools/restic
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
+              volumeMounts:
+                - name: tools
+                  mountPath: /tools
+          containers:
+            - name: restore-test
+              image: docker.io/library/python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
+              imagePullPolicy: IfNotPresent
+              command:
+                - python3
+                - /scripts/restore-volume.py
+              env:
+                - name: RESTIC_REPOSITORY
+                  value: s3:http://seaweedfs-s3.object-store.svc.cluster.local:8333/backups-danielpetty-com
+                - name: RESTIC_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: backup-restic
+                      key: password
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: object-store-backup
+                      key: accessKey
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: object-store-backup
+                      key: secretKey
+                - name: RESTIC
+                  value: /tools/restic
+                - name: SCRATCH
+                  value: /scratch
+                - name: TMPDIR
+                  value: /scratch/tmp
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: KNOWN_RECORDS
+                  value: '[{"kind":"sqlite","path":"/danielpetty-com-event-stream.db","sql":"SELECT count(*) FROM activities"}]'
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                  ephemeral-storage: 2Gi
+                limits:
+                  cpu: "2"
+                  memory: 1Gi
+              volumeMounts:
+                - name: tools
+                  mountPath: /tools
+                  readOnly: true
+                - name: scratch
+                  mountPath: /scratch
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: tools
+              emptyDir:
+                sizeLimit: 64Mi
+            - name: scratch
+              emptyDir:
+                sizeLimit: 2Gi
+            - name: scripts
+              configMap:
+                name: restore-volume
+---
+# The policy of the test pod, as the one of danielpetty-com-pixelfed above.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: k8up-restore-test-egress
+  namespace: danielpetty-com
+  labels:
+    app.kubernetes.io/part-of: event-stream
 spec:
   podSelector:
     matchLabels:

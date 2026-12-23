@@ -92,7 +92,7 @@ patches:
 ```
 
 ### Secrets
-The cluster makes `NOTE_API_KEY`, the Pixelfed `APP_KEY`, the Pixelfed Valkey password and the restic password of the media backup one time.
+The cluster makes `NOTE_API_KEY`, the Pixelfed `APP_KEY`, the Pixelfed Valkey password and the restic passwords of the event store backup and of the media backup one time.
 Each value stays in the store namespace `danielpetty-com-secrets` and does not change.
 
 A person types one value before the first sync, one time for each cluster, because no agent may see a token value: the Secret
@@ -368,19 +368,111 @@ When the second count is not 0, the agent stops, files the item with `devops roa
 
 ### 5. Backup and Restore
 
-The database and the media volume go to the bucket `backups-danielpetty-com-pixelfed` of the object store of the cluster, with the key pair of Secret `object-store-backup`. `k8s/pixelfed/backup.yaml` holds both backups.
+The backups go to the object store of the cluster, with the key pair of Secret `object-store-backup` of each namespace. A daily job of dan-petty/homelab copies each bucket to a NAS outside the cluster.
+
+- **Event store.** Bucket `backups-danielpetty-com`, `k8s/event-stream/backup.yaml`.
+- **Pixelfed.** The database and the media volume go to bucket `backups-danielpetty-com-pixelfed`, `k8s/pixelfed/backup.yaml`.
 
 | Data | Tool | When (UTC) | Kept |
 | :--- | :--- | :--- | :--- |
+| Event store `/data/events.db` (claim `event-stream-data`) | K8up (restic): `Schedule` `event-stream-backup` stores the output of `python -m src.backup` | Backup each day at 03:00, prune each day at 05:00, check each Sunday at 06:00 | The last snapshot of each of 7 days, of each of 4 weeks and of each of 3 months |
 | Database `pixelfed-db` | Barman Cloud plugin of CloudNativePG: the WAL goes to the store at once, and `ScheduledBackup` `pixelfed-db-daily` takes a base backup | Each day at 02:30 | 30 days (`retentionPolicy` of `ObjectStore` `pixelfed-db-store`) |
 | Media claim `pixelfed-storage` | K8up (restic): `Schedule` `pixelfed-storage` | Backup each day at 03:00, prune each Sunday at 05:00, check each Sunday at 06:00 | The last snapshot of each of 7 days and of each of 4 weeks |
 
-The Valkey claim and the database claim have no K8up annotation, because a file copy of a running database is not consistent. The Job `pixelfed-setup` applies the migrations at each new Pixelfed version, and a migration only goes forward: a bad migration needs the database restore below.
+The event store claim, the Valkey claim and the database claim have no K8up annotation, because a file copy of a running database is not consistent. For the event store, K8up runs `python -m src.backup` in the `event-stream` container (annotation `k8up.io/backupcommand` of the pod). The command makes a consistent copy with the online backup API of SQLite in `/tmp`, writes it to stdout and deletes it. When it fails, the backup job fails. The Job `pixelfed-setup` applies the migrations at each new Pixelfed version, and a migration only goes forward: a bad migration needs the database restore below.
 
-- **Wait for the store**: Each K8up pod starts with the init container `wait-for-object-store` of `PodConfig` `pixelfed-backup`. It waits up to 300 s for TCP 8333 of the object store. The network policy admits a new pod only at its next sync, and restic stops on the first refused connection. `make k8s-policy` fails when a K8up `PodConfig` sets no init container `wait-for-object-store`. It also fails when a K8up job reads no `PodConfig`, or names a `PodConfig` that the render does not hold in its namespace.
+- **Wait for the store**: Each K8up pod starts with the init container `wait-for-object-store` of its `PodConfig` (`event-stream-backup` or `pixelfed-backup`). It waits up to 300 s for TCP 8333 of the object store. The network policy admits a new pod only at its next sync, and restic stops on the first refused connection. `make k8s-policy` fails when a K8up `PodConfig` sets no init container `wait-for-object-store`. It also fails when a K8up job reads no `PodConfig`, or names a `PodConfig` that the render does not hold in its namespace.
 - **`lost+found`**: The root of an ext4 volume holds `lost+found`, which only root can read, so restic counts 2 errors for it. `PodConfig` `pixelfed-backup` sets `RESTIC_EXCLUDE=/data/*/lost+found`, which leaves out only that directory at the root of each claim.
-- **Restic password**: The cluster makes Secret `backup-restic` one time (`k8s/pixelfed/secrets.yaml`). A person keeps a copy of its `password` outside the cluster and the workstation, next to the offline copy of `APP_KEY`. A restic repository cannot be read without it.
-- **Check**: `kubectl -n danielpetty-com-pixelfed get backups.postgresql.cnpg.io` lists a base backup in phase `completed` that is less than 26 hours old, and `kubectl -n danielpetty-com-pixelfed get backups.k8up.io` lists a completed media backup of the same age. The condition `ContinuousArchiving` of the Cluster is `True` also for a Cluster with no archive, so it proves nothing alone: the `Backup` list, and a first and a last archived WAL in `kubectl cnpg status pixelfed-db -n danielpetty-com-pixelfed`, prove the archive.
+- **Restic password**: The cluster makes Secret `backup-restic` one time in each of the two namespaces (`k8s/event-stream/secrets.yaml`, `k8s/pixelfed/secrets.yaml`). A person keeps a copy of each `password` outside the cluster and the workstation, next to the offline copy of `APP_KEY`. A restic repository cannot be read without it.
+- **Check**: `kubectl -n danielpetty-com-pixelfed get backups.postgresql.cnpg.io` lists a base backup in phase `completed` that is less than 26 hours old, and `kubectl -n danielpetty-com-pixelfed get backups.k8up.io` lists a completed media backup of the same age. `kubectl -n danielpetty-com get backups.k8up.io` lists the backup of the event store. The condition `ContinuousArchiving` of the Cluster is `True` also for a Cluster with no archive, so it proves nothing alone: the `Backup` list, and a first and a last archived WAL in `kubectl cnpg status pixelfed-db -n danielpetty-com-pixelfed`, prove the archive.
+
+#### Restore the Event Store
+
+The snapshot holds one file, `/danielpetty-com-event-stream.db`. K8up writes it into the claim beside the store and overwrites nothing. A one-off pod then checks the file and puts it in the place of the store. For a drill, restore into a scratch claim and read the counts there, with no change of `replicas`.
+
+1. Stop the service: merge a commit that sets `replicas: 0` in `k8s/event-stream/deployment.yaml`. Argo CD reverts a manual scale. Wait until `kubectl -n danielpetty-com get pods` shows no `event-stream` pod.
+2. Apply this `Restore`, and wait until `kubectl -n danielpetty-com get restores.k8up.io` shows `Succeeded`. To restore an older snapshot, set `spec.snapshot` to an ID from `kubectl -n danielpetty-com get snapshots.k8up.io`. For a drill, name the scratch claim and add `podSecurityContext` with `fsGroup: 1001`.
+
+   ```yaml
+   apiVersion: k8up.io/v1
+   kind: Restore
+   metadata:
+     name: event-stream-restore
+     namespace: danielpetty-com
+   spec:
+     podConfigRef:
+       name: event-stream-backup
+     restoreMethod:
+       folder:
+         claimName: event-stream-data
+     backend:
+       repoPasswordSecretRef:
+         name: backup-restic
+         key: password
+       s3:
+         endpoint: http://seaweedfs-s3.object-store.svc.cluster.local:8333
+         bucket: backups-danielpetty-com
+         accessKeyIDSecretRef:
+           name: object-store-backup
+           key: accessKey
+         secretAccessKeySecretRef:
+           name: object-store-backup
+           key: secretKey
+   ```
+
+3. Apply this pod, and read `kubectl -n danielpetty-com logs pod/event-stream-restore`. The log gives the number of rows. A failed check stops the pod before it changes the store. The pod renames the old store and its `-wal` and `-shm` files to `before-restore.db*`. A new database file with the WAL file of an old one becomes corrupt ([SQLite, section 1.4](https://www.sqlite.org/howtocorrupt.html)), so no old file keeps the name.
+
+   ```yaml
+   apiVersion: v1
+   kind: Pod
+   metadata:
+     name: event-stream-restore
+     namespace: danielpetty-com
+   spec:
+     restartPolicy: Never
+     automountServiceAccountToken: false
+     securityContext:
+       runAsNonRoot: true
+       runAsUser: 1001
+       runAsGroup: 1001
+       seccompProfile:
+         type: RuntimeDefault
+     containers:
+       - name: restore
+         image: ghcr.io/dan-petty/danielpetty.com/event-stream:main
+         securityContext:
+           allowPrivilegeEscalation: false
+           readOnlyRootFilesystem: true
+           capabilities:
+             drop: ["ALL"]
+         volumeMounts:
+           - name: data
+             mountPath: /data
+         command:
+           - python
+           - -c
+           - |
+             import sqlite3
+             from pathlib import Path
+
+             data = Path("/data")
+             new = data / "danielpetty-com-event-stream.db"
+             db = sqlite3.connect(f"file:{new}?mode=ro&immutable=1", uri=True)
+             assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+             print(db.execute("SELECT count(*) FROM activities").fetchone()[0], "rows")
+             db.close()
+             for suffix in ("", "-wal", "-shm"):
+                 old = data / f"events.db{suffix}"
+                 if old.exists():
+                     old.rename(data / f"before-restore.db{suffix}")
+             new.rename(data / "events.db")
+     volumes:
+       - name: data
+         persistentVolumeClaim:
+           claimName: event-stream-data
+   ```
+
+4. Delete the pod and the `Restore`. Start the service: merge a commit that sets `replicas: 1`. Delete the `before-restore.db*` files when the timeline is right.
 
 #### Restore the Database
 
@@ -458,18 +550,19 @@ Check the layout of the restored files, and compare the file count with the live
 
 #### Restore Tests
 
-Two monthly CronJobs in namespace `danielpetty-com-pixelfed` prove that each backup restores (`k8s/backup/restore-test/`). A Job that ends Failed keeps the last successful time of its CronJob, and the alert `BackupRestoreTestStale` of dan-petty/homelab fires 35 days after the last pass. The alert selects the CronJobs by the ending `-restore-test`, so the names are fixed.
+Three monthly CronJobs in the namespaces of their sources prove that each backup restores (`k8s/backup/restore-test/`). A Job that ends Failed keeps the last successful time of its CronJob, and the alert `BackupRestoreTestStale` of dan-petty/homelab fires 35 days after the last pass. The alert selects the CronJobs by the ending `-restore-test`, so the names are fixed.
 
-| CronJob | Source | Runs (UTC) | Known record |
-| :--- | :--- | :--- | :--- |
-| `k8up-restore-test` | `Schedule` `pixelfed-storage` | Day 1, 06:30 | The file `/data/pixelfed-storage/oauth-private.key` restores and is not empty |
-| `pixelfed-db-restore-test` | `ObjectStore` `pixelfed-db-store` | Day 9, 07:30 | One or more rows in `users` of database `pixelfed` |
+| CronJob | Namespace | Source | Runs (UTC) | Known record |
+| :--- | :--- | :--- | :--- | :--- |
+| `k8up-restore-test` | `danielpetty-com` | `Schedule` `event-stream-backup` | Day 6, 06:30 | `/danielpetty-com-event-stream.db`: the integrity check says `ok`, and `activities` holds one or more rows |
+| `k8up-restore-test` | `danielpetty-com-pixelfed` | `Schedule` `pixelfed-storage` | Day 1, 06:30 | The file `/data/pixelfed-storage/oauth-private.key` restores and is not empty |
+| `pixelfed-db-restore-test` | `danielpetty-com-pixelfed` | `ObjectStore` `pixelfed-db-store` | Day 9, 07:30 | One or more rows in `users` of database `pixelfed` |
 
-- **Volume test.** `restore-volume.py` restores the newest snapshot with `restic restore --verify` into an `emptyDir`, compares each restored file with `restic ls`, reads the largest file and checks the known record. It runs no `backup`, `forget`, `prune` or `unlock`, and it mounts no claim.
+- **Volume tests.** `restore-volume.py` restores the newest snapshot with `restic restore --verify` into an `emptyDir`, compares each restored file with `restic ls`, reads the largest file and checks the known record. It runs no `backup`, `forget`, `prune` or `unlock`, and it mounts no claim.
 - **Database test.** `restore-database.py` creates the scratch Cluster `pixelfed-db-restore` with `bootstrap.recovery` and no WAL archiver, runs one `psql` query in a check pod, and deletes the check pod, the scratch Cluster and its claim. The scratch Cluster writes nothing to `ObjectStore` `pixelfed-db-store`: `make k8s-policy` fails for a template with `isWALArchiver: true`.
-- **API access.** The database test needs a Role and a RoleBinding for ServiceAccount `restore-test`. The AppProject of the tenant refuses both, so the admin side holds them (dan-petty/homelab, `k8s/backup/restore-test/`), and `make k8s-policy` fails when the render holds a `Role` or a `RoleBinding`. The volume test calls no API.
+- **API access.** The database test needs a Role and a RoleBinding for ServiceAccount `restore-test`. The AppProject of the tenant refuses both, so the admin side holds them (dan-petty/homelab, `k8s/backup/restore-test/`), and `make k8s-policy` fails when the render holds a `Role` or a `RoleBinding`. The volume tests call no API.
 - **Parity.** `make k8s-policy` fails when a `Schedule` has no CronJob `k8up-restore-test`, when an `ObjectStore` has no CronJob `<cluster>-restore-test`, or when a test CronJob is suspended.
-- **Run one test by hand.** `kubectl -n danielpetty-com-pixelfed create job --from=cronjob/<name> <name>-manual`, then `kubectl -n danielpetty-com-pixelfed logs -f job/<name>-manual`. Delete the Job afterwards.
+- **Run one test by hand.** `kubectl -n <namespace> create job --from=cronjob/<name> <name>-manual`, then `kubectl -n <namespace> logs -f job/<name>-manual`. Delete the Job afterwards.
 
 ## Design Base of the Pages
 
@@ -519,7 +612,6 @@ version.
 | Run test suite on event stream | `make test` |
 | Run code linter | `make lint` |
 | Check the render of `k8s/` against the Rego policies of `policy/` | `make k8s-policy` |
-| Create database & state backup | `make backup` |
 | Stop all containers | `make down` |
 
 ---
