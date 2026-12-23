@@ -176,9 +176,21 @@ CREATE INDEX idx_activities_published ON activities (published_at DESC);
 CREATE INDEX idx_activities_source ON activities (source);
 ```
 
-### PostgreSQL 17 on CloudNativePG (`pixelfed-db`)
-The hosted deployment runs PostgreSQL 17 on CloudNativePG for `pixelfed-db`.
+### PostgreSQL 18 on CloudNativePG (`pixelfed-db`)
+The hosted deployment runs PostgreSQL 18 on CloudNativePG for `pixelfed-db`.
 It stores relational data for Pixelfed, including users, posts, media records, follower relationships, and ActivityPub delivery logs.
+The Cluster `pixelfed-db` runs two instances, a primary and a replica, on two nodes (#109).
+A required node affinity keeps them off the control-plane node, and a required pod anti-affinity on `kubernetes.io/hostname` keeps them apart.
+Each instance has its own 10Gi volume of class `local-path-retain`, and the replica streams the data from the primary.
+The replication is asynchronous: when the node of the primary fails, the operator promotes the replica, and the last transactions can be lost.
+`primaryUpdateMethod: switchover` moves the primary to the replica before the operator restarts the old primary.
+The operator does the same when the node of the primary is drained. The drained instance starts again only on its own node.
+While one instance is down, the primary keeps the WAL that the instance needs, and `local-path-retain` enforces no size limit.
+NetworkPolicies `pixelfed-db` and `pixelfed-db-replication-egress` open TCP 5432 (replication) and TCP 8000 (isolation check) between the instances.
+They are two policies, because the cluster refuses a policy that has the type `Ingress` and an egress rule.
+To move the primary by hand, run `kubectl cnpg promote pixelfed-db <instance> -n danielpetty-com-pixelfed`, where `<instance>` is the ready replica.
+Then `kubectl -n danielpetty-com-pixelfed get clusters.postgresql.cnpg.io pixelfed-db` shows two ready instances and the new primary.
+The path `/api/service/health-check` reads no database. To prove that Pixelfed reads the database, request `https://pixelfed-danielpetty-com.example.com/<random-name>`, with a name of 8 lowercase letters that no user has: the answer is 404 when Pixelfed reads the database, and a 5xx status when it cannot.
 The local Compose development stack runs PostgreSQL 17 on `postgres:17-alpine`.
 
 ### Valkey on the Cluster (`pixelfed-valkey`)
