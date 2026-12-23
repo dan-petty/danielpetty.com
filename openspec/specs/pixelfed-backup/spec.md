@@ -18,11 +18,15 @@ The `pixelfed-db` Cluster SHALL carry the plugin `barman-cloud.cloudnative-pg.io
 - **THEN** the list holds a backup in phase `completed` that is less than 26 hours old, and the status shows a first and a last archived WAL file
 
 ### Requirement: The media claim goes to the store with K8up
-Claim `pixelfed-storage` SHALL have the annotation `k8up.io/backup: "true"`, and the database and Valkey claims MUST have none. `Schedule` `pixelfed-storage` SHALL run a backup each day, a prune each week and a check each week to the bucket of the namespace, with the restic password of Secret `backup-restic`, and `PodConfig` `pixelfed-backup` SHALL run the jobs as user and group 33 with `runAsNonRoot`, no privilege escalation, all capabilities dropped and the seccomp profile `RuntimeDefault`.
+Claim `pixelfed-storage` SHALL have the annotation `k8up.io/backup: "true"`, and the database and Valkey claims MUST have none. `Schedule` `pixelfed-storage` SHALL run a backup each day, a prune each day and a check each week to the bucket of the namespace, with the restic password of Secret `backup-restic`, and `PodConfig` `pixelfed-backup` SHALL run the jobs as user and group 33 with `runAsNonRoot`, no privilege escalation, all capabilities dropped and the seccomp profile `RuntimeDefault`.
 
 #### Scenario: A completed media backup lists the media files
 - **WHEN** an agent runs `kubectl -n danielpetty-com-pixelfed get backups.k8up.io` and `kubectl -n danielpetty-com-pixelfed get snapshots.k8up.io` after the first Schedule run
 - **THEN** the list holds a backup that is completed and less than 26 hours old, and a snapshot of the claim exists
+
+#### Scenario: The repository holds no more daily copies than the retention
+- **WHEN** an agent runs `kubectl -n danielpetty-com-pixelfed get snapshots.k8up.io` after the prune of a day
+- **THEN** the list holds a maximum of 7 daily and 4 weekly snapshots
 
 ### Requirement: The restic password is generated once and stays in the store
 Secret `backup-restic` SHALL come from a `Password` generator, a `PushSecret` with `updatePolicy: IfNotExists` and `deletionPolicy: None`, and an `ExternalSecret`. No file of the repository MAY hold its value.

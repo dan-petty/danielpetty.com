@@ -139,7 +139,7 @@ spec:
               cpu: "1"
               memory: 512Mi
 ---
-# The backup runs at 03:00, after the database backup of 02:30. The prune runs each Sunday at 05:00
+# The backup runs at 03:00, after the database backup of 02:30. The prune runs each day at 05:00
 # and keeps the last snapshot of each of 7 days and of each of 4 weeks. The check runs each Sunday at
 # 06:00 and reads the structure of the repository. K8up waits for the other jobs of its repository,
 # so the three do not overlap.
@@ -166,7 +166,7 @@ spec:
   backup:
     schedule: "0 3 * * *"
   prune:
-    schedule: "0 5 * * 0"
+    schedule: "0 5 * * *"
     retention:
       keepDaily: 7
       keepWeekly: 4

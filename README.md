@@ -373,7 +373,7 @@ The database and the media volume go to the bucket `backups-danielpetty-com-pixe
 | Data | Tool | When (UTC) | Kept |
 | :--- | :--- | :--- | :--- |
 | Database `pixelfed-db` | Barman Cloud plugin of CloudNativePG: the WAL goes to the store at once, and `ScheduledBackup` `pixelfed-db-daily` takes a base backup | Each day at 02:30 | 30 days (`retentionPolicy` of `ObjectStore` `pixelfed-db-store`) |
-| Media claim `pixelfed-storage` | K8up (restic): `Schedule` `pixelfed-storage` | Backup each day at 03:00, prune each Sunday at 05:00, check each Sunday at 06:00 | The last snapshot of each of 7 days and of each of 4 weeks |
+| Media claim `pixelfed-storage` | K8up (restic): `Schedule` `pixelfed-storage` | Backup each day at 03:00, prune each day at 05:00, check each Sunday at 06:00 | The last snapshot of each of 7 days and of each of 4 weeks |
 
 The Valkey claim and the database claim have no K8up annotation, because a file copy of a running database is not consistent. The Job `pixelfed-setup` applies the migrations at each new Pixelfed version, and a migration only goes forward: a bad migration needs the database restore below.
 
