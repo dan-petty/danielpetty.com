@@ -79,5 +79,5 @@ An `AgentgatewayPolicy` SHALL limit the route on each proxy replica: 1 request a
 - **THEN** the command fails and names the route
 
 #### Scenario: A route with no limits fails the check
-- **WHEN** the render holds a public route that no `AgentgatewayPolicy` names, or a policy that lacks one of the limits, and `make k8s-policy` runs
+- **WHEN** the render holds a public route that no `AgentgatewayPolicy` names, a policy of another namespace, or a policy that lacks one of the limits, and `make k8s-policy` runs
 - **THEN** the command fails and names the route

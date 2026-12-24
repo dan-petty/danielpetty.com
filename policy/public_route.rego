@@ -7,6 +7,8 @@
 #   limits and nothing else. A policy can also change the path, and it can select a route by its label
 #   or by its backend, so a second policy fails whatever its target is. Without the limits, one route
 #   can use the capacity of the other public routes.
+# The check finds mistakes in plain manifests. It does not stop a person who hides an object on purpose,
+# because the same change can also edit this file. The review of the pull request covers that.
 # `make k8s-policy` gives this policy the render of k8s/ as one input with `conftest test --combine`.
 package public_route
 
@@ -41,6 +43,7 @@ policies := [obj | some obj in objects; obj.kind == "AgentgatewayPolicy"]
 # cannot read, such as one with a null field.
 limited(route) if {
 	count(policies) == 1
+	policies[0].metadata.namespace == route.metadata.namespace
 	spec := policies[0].spec
 	object.keys(spec) == {"targetRefs", "traffic"}
 	spec.targetRefs == [{"group": "gateway.networking.k8s.io", "kind": route.kind, "name": route.metadata.name}]
