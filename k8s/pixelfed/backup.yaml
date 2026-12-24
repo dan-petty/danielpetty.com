@@ -15,9 +15,10 @@ metadata:
     # The Cluster reads this object when it starts the plugin.
     argocd.argoproj.io/sync-wave: "-1"
 spec:
-  # The plugin deletes each base backup and WAL file that falls out of this recovery window,
-  # after the next backup completes. The bucket has a quota of 30 GiB.
-  retentionPolicy: 30d
+  # The plugin keeps each base backup of this recovery window and the newest one before it: 7 with one
+  # backup each day. It deletes the older base backups and their WAL files each 30 minutes. The
+  # bucket has a quota of 30 GiB.
+  retentionPolicy: 6d
   configuration:
     destinationPath: s3://backups-danielpetty-com-pixelfed/cnpg/pixelfed-db
     endpointURL: http://seaweedfs-s3.object-store.svc.cluster.local:8333

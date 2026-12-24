@@ -376,7 +376,7 @@ The backups go to the object store of the cluster, with the key pair of Secret `
 | Data | Tool | When (UTC) | Kept |
 | :--- | :--- | :--- | :--- |
 | Event store `/data/events.db` (claim `event-stream-data`) | K8up (restic): `Schedule` `event-stream-backup` stores the output of `python -m src.backup` | Backup each day at 03:00, prune each day at 05:00, check each Sunday at 06:00 | The last snapshot of each of 7 days, of each of 4 weeks and of each of 3 months |
-| Database `pixelfed-db` | Barman Cloud plugin of CloudNativePG: the WAL goes to the store at once, and `ScheduledBackup` `pixelfed-db-daily` takes a base backup | Each day at 02:30 | 30 days (`retentionPolicy` of `ObjectStore` `pixelfed-db-store`) |
+| Database `pixelfed-db` | Barman Cloud plugin of CloudNativePG: the WAL goes to the store at once, and `ScheduledBackup` `pixelfed-db-daily` takes a base backup | Each day at 02:30 | The last 7 daily base backups and their WAL, so a restore reaches back 6 to 7 days (`retentionPolicy: 6d` of `ObjectStore` `pixelfed-db-store`) |
 | Media claim `pixelfed-storage` | K8up (restic): `Schedule` `pixelfed-storage` | Backup each day at 03:00, prune each day at 05:00, check each Sunday at 06:00 | The last snapshot of each of 7 days and of each of 4 weeks |
 
 The event store claim, the Valkey claim and the database claim have no K8up annotation, because a file copy of a running database is not consistent. For the event store, K8up runs `python -m src.backup` in the `event-stream` container (annotation `k8up.io/backupcommand` of the pod). The command makes a consistent copy with the online backup API of SQLite in `/tmp`, writes it to stdout and deletes it. When it fails, the backup job fails. The Job `pixelfed-setup` applies the migrations at each new Pixelfed version, and a migration only goes forward: a bad migration needs the database restore below.
@@ -478,7 +478,7 @@ The snapshot holds one file, `/danielpetty-com-event-stream.db`. K8up writes it 
 
 #### Restore the Database
 
-Recover into a new Cluster. Never recover over `pixelfed-db`: the live claim keeps its data. Set `targetTime` to a time before the bad migration, in UTC, and remove the `recoveryTarget` block to recover to the latest WAL file.
+Recover into a new Cluster. Never recover over `pixelfed-db`: the live claim keeps its data. Set `targetTime` to a time before the bad migration, in UTC, and remove the `recoveryTarget` block to recover to the latest WAL file. The store reaches back 6 to 7 days, so start the restore less than 6 days after the bad migration.
 
 ```yaml
 apiVersion: postgresql.cnpg.io/v1
@@ -498,7 +498,7 @@ spec:
       database: pixelfed
       owner: pixelfed
       recoveryTarget:
-        targetTime: "2026-12-05 03:00:00+00"
+        targetTime: "<YYYY-MM-DD hh:mm:ss>+00"
   externalClusters:
     - name: pixelfed-db
       plugin:
