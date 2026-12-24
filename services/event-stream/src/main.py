@@ -6,6 +6,7 @@ import secrets
 import sqlite3
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -51,6 +52,19 @@ HARVEST_INTERVAL = settings.HARVEST_INTERVAL_SECONDS
 DB_PATH = settings.EVENT_DB_PATH
 NOTE_API_KEY = settings.NOTE_API_KEY
 METRICS_PORT = settings.METRICS_PORT
+SITE_URL = str(settings.SITE_URL or f"https://{DOMAIN}/")
+FEED_URL = str(settings.FEED_URL or f"https://{DOMAIN}/feed.json")
+
+# /feed.json is for anonymous readers, so it is an allow list of public work.
+FEED_TYPES = ("pr-merged", "release")
+FEED_LIMIT = 50
+# The name of a repository that becomes private leaves the feed after this time.
+FEED_MAX_AGE = timedelta(days=14)
+# The data is public and the route reads no cookie, so each origin can read it.
+FEED_HEADERS = {
+    "Cache-Control": "public, max-age=300",
+    "Access-Control-Allow-Origin": "*",
+}
 
 # The Cloudflare edge stops a proxied request that sends no data for 125 s.
 STREAM_PING_SECONDS = 15
@@ -248,27 +262,32 @@ async def list_activities(
 
 @app.get("/feed.json")
 async def json_feed() -> JSONResponse:
-    """Syndicate activity feed in JSON Feed v1.1 format."""
-    items = await store.get_recent(limit=50)
+    """Give the recent merged pull requests and releases in JSON Feed v1.1 format.
+
+    An item shows no stored content and no time of day. JSON Feed 1.1 requires
+    a content field in each item, so content_text repeats the title.
+    """
+    since = (datetime.now(UTC) - FEED_MAX_AGE).strftime("%Y-%m-%dT%H:%M:%SZ")
+    items = await store.get_github_work(FEED_TYPES, since, FEED_LIMIT)
     feed = {
         "version": "https://jsonfeed.org/version/1.1",
         "title": f"{DISPLAY_NAME} — Personal Activity Stream",
-        "home_page_url": f"https://{DOMAIN}/",
-        "feed_url": f"https://{DOMAIN}/feed.json",
+        "home_page_url": SITE_URL,
+        "feed_url": FEED_URL,
         "description": SUMMARY,
         "items": [
             {
                 "id": item.id,
                 "url": item.url,
                 "title": item.title,
-                "content_text": item.content,
-                "date_published": item.published_at,
+                "content_text": item.title,
+                "date_published": f"{item.published_at[:10]}T00:00:00Z",
                 "tags": item.tags,
             }
             for item in items
         ],
     }
-    return JSONResponse(content=feed)
+    return JSONResponse(content=feed, headers=FEED_HEADERS)
 
 
 async def _stream_items(

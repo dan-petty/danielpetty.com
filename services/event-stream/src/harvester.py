@@ -65,7 +65,10 @@ def _parse_github_pull_request(event: dict[str, Any]) -> tuple[str, str, str] | 
 
 
 def _parse_github_event(event: dict[str, Any]) -> ActivityItem | None:
-    """Map a raw GitHub event payload to an ActivityItem."""
+    """Map a raw GitHub event payload to an ActivityItem.
+
+    The last tag is the type of the event: push, pr-opened, pr-merged or release.
+    """
     event_id = str(event.get("id", ""))
     event_type = event.get("type", "")
     created_at = event.get("created_at", "")
@@ -73,13 +76,16 @@ def _parse_github_event(event: dict[str, Any]) -> ActivityItem | None:
 
     if event_type == "PushEvent":
         title, content, url = _parse_github_push(event)
+        type_tag = "push"
     elif event_type == "ReleaseEvent":
         title, content, url = _parse_github_release(event)
+        type_tag = "release"
     elif event_type == "PullRequestEvent":
         parsed = _parse_github_pull_request(event)
         if parsed is None:
             return None
         title, content, url = parsed
+        type_tag = f"pr-{event['payload']['action']}"
     else:
         return None
 
@@ -91,7 +97,7 @@ def _parse_github_event(event: dict[str, Any]) -> ActivityItem | None:
         content=content,
         url=url,
         published_at=created_at,
-        tags=["github", "code", repo_name],
+        tags=["github", "code", repo_name, type_tag],
     )
 
 

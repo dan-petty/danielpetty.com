@@ -62,6 +62,8 @@ def test_start_fails_without_app_domain() -> None:
         ("BLOG_RSS_URLS", "http://example.com/feed.xml"),
         ("BLOG_RSS_URLS", "https://example.com/feed.xml,ftp://example.com/feed.xml"),
         ("PIXELFED_URL", "javascript:alert(1)"),
+        ("SITE_URL", "example.com"),
+        ("FEED_URL", "javascript:alert(1)"),
         ("METRICS_PORT", "0"),
         ("METRICS_PORT", "65536"),
     ],
@@ -102,6 +104,8 @@ def test_empty_values_use_the_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.METRICS_PORT == 9090
     assert settings.BLOG_RSS_URLS == []
     assert settings.PIXELFED_URL is None
+    assert settings.SITE_URL is None
+    assert settings.FEED_URL is None
     assert settings.GITHUB_TOKEN.get_secret_value() == ""
     assert settings.NOTE_API_KEY.get_secret_value() == ""
 
