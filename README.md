@@ -3,7 +3,9 @@
 [![CI](https://github.com/dan-petty/danielpetty.com/actions/workflows/ci.yml/badge.svg)](https://github.com/dan-petty/danielpetty.com/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Personal containerized Fediverse server for [danielpetty.com](https://danielpetty.com). It combines a real-time **Personal Event Stream** (aggregating public internet activity and exposing an ActivityPub actor) with a federated **Pixelfed** photo-sharing instance.
+Personal containerized Fediverse server, built for the domain danielpetty.com. It combines a real-time **Personal Event Stream** (aggregating public internet activity and exposing an ActivityPub actor) with a **Pixelfed** photo-sharing instance.
+
+> **Status:** the site is not public yet. The stack runs on a temporary host with federation off, so the `danielpetty.com` addresses in this document do not answer today. To run it on a workstation, see [Local Development Stack](#local-development-stack).
 
 ---
 
@@ -11,13 +13,13 @@ Personal containerized Fediverse server for [danielpetty.com](https://danielpett
 
 1. **Personal Event Stream (`event-stream`)**:
    - **Activity Harvester**: Continuously tracks and indexes public internet activity, including GitHub pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`), and releases (`ReleaseEvent`) (`dan-petty`), blog/article RSS feeds, and micro-notes.
-   - **ActivityPub Actor (`@dan@danielpetty.com`)**: Full W3C ActivityStreams 2.0 OrderedCollection outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and RFC 7033 WebFinger support. Each object (`/objects/<id>`), activity (`/activities/<id>`) and note page (`/notes/<id>`) that the outbox emits resolves. The actor is read-only: it has no inbox, so you cannot follow it. To follow, use the Pixelfed account `@dan@pixelfed.danielpetty.com`.
+   - **ActivityPub Actor (`@dan@danielpetty.com`)**: Full W3C ActivityStreams 2.0 OrderedCollection outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and RFC 7033 WebFinger support. Each object (`/objects/<id>`), activity (`/activities/<id>`) and note page (`/notes/<id>`) that the outbox emits resolves. The actor is read-only: it has no inbox, so you cannot follow it.
    - **Real-Time Stream**: Server-Sent Events (`/api/stream/events`) and JSON Feed v1.1 (`/feed.json`) syndication.
    - **Interactive Timeline**: A responsive timeline that shows live events to web visitors. It has the look of the design base (the section "Design Base of the Pages"), in a light and a dark form.
    - **Content-Security-Policy**: The app sets the policy on each of its responses, so the policy holds behind Traefik or on local development. The only outside origins are the two of Google Fonts: `https://fonts.googleapis.com` for the font style sheet and `https://fonts.gstatic.com` for the font files. The timeline shows activity text as text and links only `http:` and `https:` URLs.
 
 2. **Pixelfed Image Server (`pixelfed-app`)**:
-   - Federated photo-sharing platform running on `pixelfed.danielpetty.com`.
+   - Photo-sharing platform for `pixelfed.danielpetty.com`. Federation is off until the move to that domain.
    - Complete background processing via Laravel Horizon (`pixelfed-worker`) and periodic task scheduling (`pixelfed-scheduler`).
    - Backed by PostgreSQL 17 and Valkey.
 
@@ -649,10 +651,12 @@ docker buildx imagetools inspect ghcr.io/dan-petty/danielpetty.com/event-stream:
 
 ---
 
-## Fediverse Discovery & Feeds
+## Planned Public Addresses
 
-- **Follow**: Follow the Pixelfed account `@dan@pixelfed.danielpetty.com`. The `@dan@danielpetty.com` actor is read-only: you cannot follow it.
-- **Photo Feed**: Visit `https://pixelfed.danielpetty.com` or follow `@dan@pixelfed.danielpetty.com`.
+These addresses work after the move to the final domain.
+
+- **Photo Feed**: `https://pixelfed.danielpetty.com`, with the Pixelfed account `@dan@pixelfed.danielpetty.com` to follow.
+- **ActivityPub Actor**: `@dan@danielpetty.com`. It is read-only, so you cannot follow it.
 - **JSON Feed**: `https://danielpetty.com/feed.json`
 - **NodeInfo 2.0**: `https://danielpetty.com/nodeinfo/2.0`
 - **Live Event Stream**: `https://danielpetty.com/api/stream/events`
