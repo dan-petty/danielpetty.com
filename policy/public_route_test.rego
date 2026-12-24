@@ -111,6 +111,21 @@ test_limits_with_a_selector_too_fail if {
 	count(failures([route(hosts, [rule]), wider])) == 1
 }
 
+# Each form lacks a field that the rule reads. The rule must refuse what it cannot read.
+test_a_second_policy_of_an_odd_form_fails if {
+	service := {"targetRefs": [{"group": "", "kind": "Service", "name": "event-stream"}], "backend": docs_path}
+	every spec in [object.union(service, {"traffic": null}), object.union(service, {"traffic": "x"}), {}, null] {
+		count(with_policy(spec)) == 1
+	}
+}
+
+test_limits_of_an_odd_form_fail if {
+	every spec in [{}, null, {"targetRefs": limits.spec.targetRefs}, {"targetRefs": limits.spec.targetRefs, "traffic": null}] {
+		odd := object.union(object.remove(limits, ["spec"]), {"spec": spec})
+		count(failures([route(hosts, [rule]), odd])) == 1
+	}
+}
+
 test_a_second_policy_with_no_namespace_fails if {
 	other := object.union(object.remove(limits, ["metadata"]), {"metadata": {"name": "other"}})
 	count(failures([route(hosts, [rule]), limits, other])) == 1

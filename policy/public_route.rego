@@ -35,13 +35,17 @@ public_routes contains obj if {
 	parent.namespace == "ingress-public"
 }
 
-# Each AgentgatewayPolicy of the render: its limits by name, and the rest of its spec.
-policies := [{"limits": object.keys(object.get(obj.spec, "traffic", {})), "rest": object.remove(obj.spec, ["traffic"])} |
-	some obj in objects
-	obj.kind == "AgentgatewayPolicy"
-]
+policies := [obj | some obj in objects; obj.kind == "AgentgatewayPolicy"]
 
-route_only(route) := {"targetRefs": [{"group": "gateway.networking.k8s.io", "kind": route.kind, "name": route.metadata.name}]}
+# True only for the one permitted form. `not limited(route)` thus also refuses a policy that this rule
+# cannot read, such as one with a null field.
+limited(route) if {
+	count(policies) == 1
+	spec := policies[0].spec
+	object.keys(spec) == {"targetRefs", "traffic"}
+	spec.targetRefs == [{"group": "gateway.networking.k8s.io", "kind": route.kind, "name": route.metadata.name}]
+	object.keys(spec.traffic) == limits
+}
 
 deny contains msg if {
 	some route in public_routes
@@ -57,6 +61,6 @@ deny contains msg if {
 
 deny contains msg if {
 	some route in public_routes
-	policies != [{"limits": limits, "rest": route_only(route)}]
+	not limited(route)
 	msg := sprintf("%s: the render must have one AgentgatewayPolicy, which names only this public route and sets only its rate, body and time limits", [name(route)])
 }
