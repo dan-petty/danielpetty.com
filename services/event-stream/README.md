@@ -110,6 +110,8 @@ The label `source` is `github` for the GitHub events. For each feed in `BLOG_RSS
 
 ## Development & Testing
 
+`uv run` installs the packages of `uv.lock` into `.venv`, with the development tools of the group `dev` in `pyproject.toml`. Thus each command starts the locked version of its tool.
+
 ```bash
 # Run tests
 uv run pytest
