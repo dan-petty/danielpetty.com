@@ -27,7 +27,7 @@ jobs:
     name: Pages
     # The pin of a long tag can be longer than 120 characters.
     # yamllint disable-line rule:line-length
-    uses: dan-petty/github-workflows/.github/workflows/pages.yml@bff9ba02705426848feb781bd160f8bfeaaca158 # v0.23.0
+    uses: dan-petty/github-workflows/.github/workflows/pages.yml@4a711a6e2438cf380f1640899d8f38dc419e61aa # v0.24.0
     permissions:
       contents: read # Check out the repository.
       pages: write # Deploy the built site to GitHub Pages.
