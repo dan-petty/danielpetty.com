@@ -1,0 +1,394 @@
+"""Tests that open the gallery and the event stream pages in Chromium (issue #355).
+
+Each page opens at two widths in the light and the dark theme. The checks find a sideways scroll, a
+text pair below 4.5:1 and a control with no focus indicator. No request leaves the browser: the
+app itself answers for the event stream, and the route handler gives the other files and fixtures.
+"""
+
+import re
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import ModuleType
+from urllib.parse import SplitResult, urlsplit
+
+import pytest
+from anyio.from_thread import start_blocking_portal
+from fastapi.testclient import TestClient
+from playwright.sync_api import Browser, BrowserContext, Error, Page, Route
+from test_design_base import GALLERY, REPO
+
+from src.models import ActivityItem
+
+FONTS = REPO / "site" / "assets" / "design"
+EVENT_STREAM_URL = "https://example.com"
+GALLERY_URL = "https://photos.example.com/gallery/"
+WIDTHS = (400, 1280)
+THEMES = ("light", "dark")
+MIN_CONTRAST = 4.5
+# One word that is wider than a phone and has no place for a line break.
+LONG_WORD = "0123456789abcdef" * 8
+
+# The address of each view, and the element that shows when the view has its data.
+VIEWS = {
+    "gallery": (GALLERY_URL, ".tile"),
+    "gallery-empty": (GALLERY_URL, "#status:text('There are no photos')"),
+    "gallery-viewer": (f"{GALLERY_URL}#101-0", "#viewer[open]"),
+    "timeline": (f"{EVENT_STREAM_URL}/", ".activity-card"),
+    "timeline-empty": (f"{EVENT_STREAM_URL}/", ".activity-title:text('Event Stream Initialized')"),
+    "note": (f"{EVENT_STREAM_URL}/notes/note-1", ".note-page"),
+}
+
+ACTIVITIES = [
+    ActivityItem(
+        id=f"{source}-1",
+        source=source,
+        source_id="1",
+        title=f"An activity of {source} {LONG_WORD}",
+        content=f"The first line.\nThe second line has {LONG_WORD}.",
+        url="https://example.com/activity",
+        published_at="2026-12-01T12:00:00+00:00",
+        tags=["pr-merged", "example/a-repository-with-a-long-name", "kubernetes"],
+    )
+    for source in ("github", "pixelfed", "blog", "note")
+]
+
+PHOTO = '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480"/>'
+MEDIA = {101: "photo.jpg", 102: "clip.mp4", 103: "moving.gif"}
+POSTS = [
+    {
+        "id": str(number),
+        "visibility": "public",
+        "url": f"https://photos.example.com/p/ada/{number}",
+        "content_text": f"The caption of photo {number} {LONG_WORD}",
+        "account": {"username": "ada", "url": "https://photos.example.com/ada"},
+        "tags": [{"name": name} for name in ("landscape", "wildlife", "mountains", "timelapse")],
+        "media_attachments": [
+            {
+                "type": "video" if file.endswith(".mp4") else "image",
+                "url": f"https://photos.example.com/storage/m/{file}",
+                "preview_url": f"https://photos.example.com/storage/m/{file}_thumb.jpg",
+            }
+        ],
+    }
+    for number, file in MEDIA.items()
+]
+# The viewer makes one zoom object for a photo. The object of this script draws nothing.
+ZOOM_SCRIPT = "globalThis.OpenSeadragon = () => ({ addHandler() {}, destroy() {} });"
+
+# Give each different pair of a text color and a ground of the page, with one element that has it.
+# A canvas paints each layer over the layer below, so it reads each color form and each alpha. Each
+# color of a gradient is a ground also, such as a band of a screen panel. The feed holes at the edge
+# of a panel are no ground, because no text is there.
+TEXT_PAIRS = r"""() => {
+  const context = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+  const paint = (ground, color, alpha = 1) => {
+    for (const [style, share] of [[ground, 1], [color, alpha]]) {
+      context.globalAlpha = share;
+      context.fillStyle = style;
+      context.fillRect(0, 0, 1, 1);
+    }
+    return `rgb(${context.getImageData(0, 0, 1, 1).data.slice(0, 3).join(', ')})`;
+  };
+  const root = getComputedStyle(document.documentElement);
+  const hole = root.getPropertyValue('--color-hole') || 'transparent';
+  const pairs = new Map();
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const text = texts.currentNode.data.trim();
+    const element = texts.currentNode.parentElement;
+    if (text === '' || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+      continue;
+    }
+    let grounds = ['rgb(255, 255, 255)'];
+    let alpha = 1;
+    const layers = [];
+    for (let node = element; node !== null; node = node.parentElement) {
+      layers.unshift(getComputedStyle(node));
+    }
+    for (const { backgroundColor, backgroundImage, opacity } of layers) {
+      const stops = backgroundImage.match(/\b(?:rgba?|color|(?:ok)?(?:lab|lch))\([^()]*\)/g) ?? [];
+      const plain = grounds.map((ground) => paint(ground, backgroundColor));
+      const onStops = plain.flatMap((ground) =>
+        stops.map((stop) => paint(ground, stop)).filter((color) => color !== paint(ground, hole)));
+      grounds = [...new Set([...plain, ...onStops])];
+      alpha *= Number(opacity);
+    }
+    for (const ground of grounds) {
+      const color = paint(ground, layers.at(-1).color, alpha);
+      const name = [element.localName, ...element.classList].join('.');
+      pairs.set(`${color} ${ground}`, [`${name} "${text.slice(0, 30)}"`, color, ground]);
+    }
+  }
+  return [...pairs.values()];
+}"""
+
+# Give the name of each control that looks the same with and without the focus. An open modal
+# dialog holds the focus, so the controls below it do not count.
+CONTROLS_WITH_NO_INDICATOR = """() => {
+  const indicator = (element) => {
+    const { boxShadow, outline, outlineStyle, outlineWidth } = getComputedStyle(element);
+    return [outlineStyle === 'none' || outlineWidth === '0px' ? '' : outline, boxShadow].join();
+  };
+  const controls = [...(document.querySelector(':modal') ?? document).querySelectorAll('*')]
+    .filter((element) => element.tabIndex >= 0 && element.checkVisibility());
+  return controls.filter((control) => {
+    document.activeElement.blur();
+    const before = indicator(control);
+    control.focus();
+    return document.activeElement !== control || indicator(control) === before;
+  }).map((control) => [control.localName, ...control.classList].join('.'));
+}"""
+
+
+@dataclass
+class View:
+    """One page in the browser, and each fault that the browser reported while the page loaded."""
+
+    page: Page
+    name: str
+    width: int
+    theme: str
+    faults: list[str] = field(default_factory=list)
+
+    def report(self, fault: str) -> str:
+        return f"{self.name} at {self.width} px in the {self.theme} theme: {fault}"
+
+    def add(self, fault: str) -> None:
+        self.faults.append(self.report(fault))
+
+
+def sideways_faults(view: View) -> list[str]:
+    """Return a fault when the page or an open modal dialog is wider than its window."""
+    boxes = view.page.evaluate(
+        "() => [document.documentElement, ...document.querySelectorAll(':modal')]"
+        ".map((element) => [element.localName, element.scrollWidth, element.clientWidth])"
+    )
+    return [
+        view.report(f"{name} is {scroll} px wide in a window of {window} px")
+        for name, scroll, window in boxes
+        if scroll > window
+    ]
+
+
+def _luminance(color: str) -> float:
+    """Return the relative luminance of WCAG 2.2 for a color `rgb(r, g, b)`."""
+    shares = [int(value) / 255 for value in re.findall(r"\d+", color)]
+    red, green, blue = (
+        share / 12.92 if share <= 0.04045 else ((share + 0.055) / 1.055) ** 2.4 for share in shares
+    )
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast_ratio(color: str, ground: str) -> float:
+    """Return the contrast ratio of WCAG 2.2, from 1 to 21."""
+    low, high = sorted((_luminance(color), _luminance(ground)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def contrast_faults(view: View) -> list[str]:
+    """Return a fault for each text pair below 4.5:1, and one when the page shows no text."""
+    pairs = view.page.evaluate(TEXT_PAIRS)
+    if not pairs:
+        return [view.report("the page shows no text")]
+    return [
+        view.report(f"{element} has {color} on {ground}, {ratio:.2f}:1")
+        for element, color, ground in pairs
+        if (ratio := contrast_ratio(color, ground)) < MIN_CONTRAST
+    ]
+
+
+def focus_faults(view: View) -> list[str]:
+    """Return a fault for each control that shows no change when it gets the keyboard focus."""
+    # After a key, the browser shows the indicator of the keyboard for each focus of a script.
+    view.page.keyboard.press("Tab")
+    names = view.page.evaluate(CONTROLS_WITH_NO_INDICATOR)
+    return [view.report(f"{name} shows no focus indicator") for name in names]
+
+
+@pytest.fixture(scope="session")
+def browser(
+    launch_browser: Callable[[], Browser], pytestconfig: pytest.Config
+) -> Iterator[Browser]:
+    """Start the browser one time. Skip when the browser of Playwright is not installed.
+
+    With --browser-channel, as in CI, a browser that is missing is an error and no skip.
+    """
+    try:
+        browser = launch_browser()
+    except Error as error:
+        missing = "Executable doesn't exist" in error.message
+        if pytestconfig.getoption("--browser-channel") or not missing:
+            raise
+        pytest.skip("Chromium is not installed: run `uv run --extra dev playwright install chromium`")
+    yield browser
+    browser.close()
+
+
+def _fixture_answer(url: SplitResult, empty: bool) -> dict | None:
+    """Return the answer to each request that the app of the event stream does not get."""
+    # A font and a script with `crossorigin` need the header.
+    shared = {"headers": {"Access-Control-Allow-Origin": "*"}}
+    match url.hostname, url.path:
+        case _, "/favicon.ico":
+            return {"status": 204}
+        case "example.com", "/api/stream/events":
+            # The stream of the app does not end. This one ends, and the page waits for a day.
+            return {"body": "retry: 86400000\n\n", "content_type": "text/event-stream"}
+        case "photos.example.com", "/gallery/":
+            # The integrity value of the page does not match the zoom script of the test.
+            html = (GALLERY / "index.html").read_text(encoding="utf-8")
+            return {"body": re.sub(r' integrity="[^"]+"', "", html), "content_type": "text/html"}
+        case "photos.example.com", path if path.startswith("/gallery/"):
+            return {"path": GALLERY / path.removeprefix("/gallery/")}
+        case "photos.example.com", "/storage/tiles/accounts.json":
+            return {"json": {"accounts": [] if empty else ["1"]}}
+        case "photos.example.com", "/storage/tiles/sizes.json":
+            return {"json": {}}
+        case "photos.example.com", "/api/pixelfed/v1/accounts/1/statuses":
+            return {"json": [] if "max_id" in url.query else POSTS}
+        case "photos.example.com", path if path.startswith("/storage/"):
+            return {"body": PHOTO, "content_type": "image/svg+xml"}
+        case "fonts.googleapis.com", "/css2":
+            # The front page holds the same faces, so the text has the width that a visitor sees.
+            css = (FONTS / "fonts.css").read_text(encoding="utf-8")
+            body = css.replace("./fonts/", "https://fonts.gstatic.com/")
+            return {"body": body, "content_type": "text/css"}
+        case "fonts.gstatic.com", path:
+            return {"path": FONTS / "fonts" / path.removeprefix("/"), **shared}
+        case "cdnjs.cloudflare.com", path if path.endswith("/openseadragon.min.js"):
+            return {"body": ZOOM_SCRIPT, "content_type": "text/javascript", **shared}
+    return None
+
+
+@pytest.fixture
+def open_view(
+    main_with_env: Callable[..., ModuleType],
+    new_context: Callable[..., BrowserContext],
+    tmp_path: Path,
+) -> Callable[..., View]:
+    """Return a function that opens a view of VIEWS at a width in a theme."""
+
+    def open_page(name: str, width: int = 400, theme: str = "light") -> View:
+        empty = name.endswith("-empty")
+        main = main_with_env(
+            EVENT_DB_PATH=str(tmp_path / "events.db"), PIXELFED_URL="https://photos.example.com/"
+        )
+        # Playwright keeps an event loop in this thread, so the calls of the store use another one.
+        with start_blocking_portal() as portal:
+            portal.call(main.store.initialize)
+            for item in [] if empty else ACTIVITIES:
+                portal.call(main.store.save_activity, item)
+        # With no `with` statement, the client does not run the lifespan, so no harvester starts.
+        app = TestClient(main.app, base_url=EVENT_STREAM_URL)
+
+        context = new_context(
+            viewport={"width": width, "height": 800}, color_scheme=theme, reduced_motion="reduce"
+        )
+        view = View(context.new_page(), name, width, theme)
+
+        def answer(route: Route) -> None:
+            url = urlsplit(route.request.url)
+            if found := _fixture_answer(url, empty):
+                route.fulfill(**found)
+            elif url.hostname == "example.com":
+                page = app.get(route.request.url)
+                route.fulfill(status=page.status_code, headers=page.headers, body=page.content)
+            else:
+                view.add(f"no answer for {route.request.url}")
+                route.abort()
+
+        context.route("**/*", answer)
+        view.page.on("pageerror", lambda error: view.add(f"page error {error}"))
+        view.page.on(
+            "console",
+            lambda message: view.add(message.text) if message.type == "error" else None,
+        )
+        address, ready = VIEWS[name]
+        view.page.goto(address)
+        view.page.locator(ready).first.wait_for()
+        view.page.evaluate("() => document.fonts.ready.then(() => null)")
+        return view
+
+    return open_page
+
+
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize("width", WIDTHS)
+@pytest.mark.parametrize("name", VIEWS)
+def test_page_is_readable(
+    open_view: Callable[..., View], name: str, width: int, theme: str
+) -> None:
+    """A page loads with no error and no sideways scroll, and its text and focus are visible."""
+    view = open_view(name, width, theme)
+
+    faults = sideways_faults(view) + contrast_faults(view) + focus_faults(view)
+
+    assert view.faults + faults == []
+
+
+def test_sideways_check_finds_a_wide_element(open_view: Callable[..., View]) -> None:
+    """An element that is wider than the window is a fault with the page, the width and the theme."""
+    view = open_view("gallery", 400, "dark")
+    view.page.evaluate(
+        "() => document.body.insertAdjacentHTML('beforeend', '<p style=\"width: 2000px\">wide</p>')"
+    )
+
+    assert sideways_faults(view) == [
+        "gallery at 400 px in the dark theme: html is 2000 px wide in a window of 400 px"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("style", "fault"),
+    [
+        ("color: #777777; background: #ffffff", "rgb(119, 119, 119) on rgb(255, 255, 255), 4.48:1"),
+        ("color: #767676; background: #ffffff", None),
+        (
+            "color: #767676; background: linear-gradient(#ffffff, #eeeeee)",
+            "rgb(118, 118, 118) on rgb(238, 238, 238), 3.91:1",
+        ),
+        ("color: #676767; background: linear-gradient(#ffffff, var(--color-hole))", None),
+        (
+            "color: #000000; background: #ffffff; opacity: 0.5",
+            "rgb(127, 127, 127) on rgb(255, 255, 255), 4.00:1",
+        ),
+    ],
+    ids=["grey", "limit", "gradient", "feed-hole", "opacity"],
+)
+def test_contrast_check_finds_a_low_text_pair(
+    open_view: Callable[..., View], style: str, fault: str | None
+) -> None:
+    """A pair below 4.5:1 is a fault with its element, its two colors and its ratio."""
+    view = open_view("gallery")
+    view.page.evaluate(
+        "(style) => document.body.insertAdjacentHTML('beforeend', `<p style=\"${style}\">Low</p>`)",
+        style,
+    )
+
+    expected = [f'gallery at 400 px in the light theme: p "Low" has {fault}'] if fault else []
+    assert contrast_faults(view) == expected
+
+
+@pytest.mark.parametrize("style", ["outline: none", "outline: 0 solid", "outline: 2px solid red"])
+def test_focus_check_finds_a_control_with_no_indicator(
+    open_view: Callable[..., View], style: str
+) -> None:
+    """A control that looks the same with the focus is a fault with its element and the theme."""
+    view = open_view("note", theme="dark")
+    view.page.evaluate("(style) => { document.querySelector('a').style = style; }", style)
+
+    button = "a.phosphor-button.phosphor-button--ghost"
+    assert focus_faults(view) == [
+        f"note at 400 px in the dark theme: {button} shows no focus indicator"
+    ]
+
+
+def test_a_request_with_no_answer_is_a_fault(open_view: Callable[..., View]) -> None:
+    """A request to another origin that the test does not know is a fault with its address."""
+    view = open_view("gallery")
+    address = "https://unknown.example.net/pixel.png"
+    with view.page.expect_event("requestfailed"):
+        view.page.evaluate("(address) => { new Image().src = address; }", address)
+
+    assert view.faults[0] == f"gallery at 400 px in the light theme: no answer for {address}"

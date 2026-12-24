@@ -637,6 +637,19 @@ length and time from a variable of the base, and it declares no variable. `make 
 Source Code Pro from Google Fonts, with the font links of the gallery page. When the faces do not load, the text
 shows in the system faces that the font variables name after the Source faces.
 
+`services/event-stream/tests/test_pages_browser.py` opens the gallery, its viewer, the timeline and a note in
+Chromium, with fixture data and no network. It uses the widths 400 px and 1280 px in the light and the dark theme.
+A test fails on:
+
+- a sideways scroll
+- a text below a contrast of 4.5:1 on its ground
+- a control that shows no change when it gets the keyboard focus
+- an error of the page, or a request that no fixture answers
+
+`make test` skips these tests when Chromium is not installed. To install it, run
+`uv run --directory services/event-stream --extra dev playwright install chromium`. CI uses the Google Chrome of the
+runner image, and a missing Chrome fails the job there.
+
 Each `/static` address in a template of the event stream has the query `?v=<version>`, with one version for all
 addresses. The service computes the version from the relative path and content of each file under
 `services/event-stream/src/static` (`src/static_assets.py`), so a deploy that changes a static file changes each
