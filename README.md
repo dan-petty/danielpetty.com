@@ -63,7 +63,10 @@ The authoritative hosted deployment runs on the k3s cluster at `danielpetty-com.
    and path rules.
 3. **Event Stream Service**: Receives HTTP traffic on port 8000. Traefik rate limit, body limit, and in-flight request
    middlewares protect public routes.
-4. **Metrics**: Prometheus scrapes internal telemetry on private port 9090 from the `monitoring` namespace.
+4. **Public feed**: `https://api.danielpetty.com/feed.json` takes a different way. An isolated Cloudflare tunnel sends it
+   to the Gateway `public` of agentgateway, and the HTTPRoute `event-stream-feed` admits only `GET /feed.json`.
+   `policy/public_route.rego` refuses a wider route in this repository.
+5. **Metrics**: Prometheus scrapes internal telemetry on private port 9090 from the `monitoring` namespace.
 
 ### GitOps & Delivery
 - **Argo CD**: Application `danielpetty-com` synchronizes declarative manifests from path `k8s` on `main`.
@@ -698,7 +701,9 @@ These parts of the server are not public:
 
 - **Photo Feed**: planned at `https://pixelfed.danielpetty.com`, with the Pixelfed account `@dan@pixelfed.danielpetty.com` to follow.
 - **ActivityPub Actor**: the actor has the name `@dan@danielpetty.com`, but no server answers for it. It is read-only, so you cannot follow it.
-- **JSON Feed** (`/feed.json`), **NodeInfo 2.0** (`/nodeinfo/2.0`) and **Live Event Stream** (`/api/stream/events`): only the private host of the event stream serves them.
+- **NodeInfo 2.0** (`/nodeinfo/2.0`) and **Live Event Stream** (`/api/stream/events`): only the private host of the event stream serves them.
+
+The JSON Feed is the only part of the event stream with a public route: `https://api.danielpetty.com/feed.json`. The environment opens it: it permits the host for the namespace, sends the path through its public tunnel and holds the DNS record. No answer at that address means that one of the three is absent.
 
 ---
 
