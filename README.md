@@ -668,7 +668,9 @@ The workflow `CI Quality Gate` (`.github/workflows/ci.yml`) runs for each pull r
 
 The K8s checks include `scripts/test-alerts.sh` and `make k8s-policy`. `make k8s-policy` unit-tests the Rego policies of `policy/` with `conftest verify`, and then checks `kustomize build k8s` as one input with `conftest test --combine`.
 
-A push to `main` runs the K8s, Docker Compose and gallery page checks on the merged commit. A branch that is behind `main` can merge, so two pull requests can break `main` together, and the push run shows such a break. Argo CD synchronizes `k8s/` from `main` and does not wait for that run.
+The job `Workflows` runs actionlint, shellcheck, zizmor and the validator of the Renovate config through the shared lint of dan-petty/github-workflows.
+
+A push to `main` runs the workflow, K8s, Docker Compose and gallery page checks on the merged commit. A branch that is behind `main` can merge, so two pull requests can break `main` together, and the push run shows such a break. Argo CD synchronizes `k8s/` from `main` and does not wait for that run.
 
 ---
 
