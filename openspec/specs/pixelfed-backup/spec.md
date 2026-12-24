@@ -7,7 +7,7 @@ The off-node backup of the hosted Pixelfed: how the database and the media volum
 ## Requirements
 
 ### Requirement: The database archives its WAL and takes a daily base backup
-The `pixelfed-db` Cluster SHALL carry the plugin `barman-cloud.cloudnative-pg.io` with `isWALArchiver: true` and `parameters.barmanObjectName: pixelfed-db-store`. `ObjectStore` `pixelfed-db-store` SHALL name the bucket `backups-danielpetty-com-pixelfed` with the prefix `cnpg/pixelfed-db`, the key pair of Secret `object-store-backup` and `retentionPolicy: 30d`. `ScheduledBackup` `pixelfed-db-daily` SHALL run a base backup each day with `method: plugin`.
+The `pixelfed-db` Cluster SHALL carry the plugin `barman-cloud.cloudnative-pg.io` with `isWALArchiver: true` and `parameters.barmanObjectName: pixelfed-db-store`. `ObjectStore` `pixelfed-db-store` SHALL name the bucket `backups-danielpetty-com-pixelfed` with the prefix `cnpg/pixelfed-db`, the key pair of Secret `object-store-backup` and `retentionPolicy: 6d`. `ScheduledBackup` `pixelfed-db-daily` SHALL run a base backup each day with `method: plugin`.
 
 #### Scenario: The render and the live API server accept the objects
 - **WHEN** an agent runs `kubectl kustomize k8s` and `kubectl apply --dry-run=server` on the new objects of `k8s/pixelfed/backup.yaml`
@@ -16,6 +16,10 @@ The `pixelfed-db` Cluster SHALL carry the plugin `barman-cloud.cloudnative-pg.io
 #### Scenario: A completed backup and an archived WAL exist after the sync
 - **WHEN** an agent runs `kubectl -n danielpetty-com-pixelfed get backups.postgresql.cnpg.io` and `kubectl cnpg status pixelfed-db -n danielpetty-com-pixelfed` after the sync
 - **THEN** the list holds a backup in phase `completed` that is less than 26 hours old, and the status shows a first and a last archived WAL file
+
+#### Scenario: The store holds at most 7 daily base backups
+- **WHEN** an agent runs `kubectl -n danielpetty-com-pixelfed get backups.postgresql.cnpg.io` 35 minutes or more after a daily backup
+- **THEN** the list holds at most 7 backups in phase `completed`, and the newest one is less than 26 hours old
 
 ### Requirement: The media claim goes to the store with K8up
 Claim `pixelfed-storage` SHALL have the annotation `k8up.io/backup: "true"`, and the database and Valkey claims MUST have none. `Schedule` `pixelfed-storage` SHALL run a backup each day, a prune each day and a check each week to the bucket of the namespace, with the restic password of Secret `backup-restic`, and `PodConfig` `pixelfed-backup` SHALL run the jobs as user and group 33 with `runAsNonRoot`, no privilege escalation, all capabilities dropped and the seccomp profile `RuntimeDefault`.
