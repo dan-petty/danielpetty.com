@@ -117,7 +117,7 @@ Docker Compose exposes services directly on the loopback interface:
 - **Outbox URI**: `https://danielpetty.com/users/dan/outbox`
 - **Activity Format**: W3C ActivityStreams 2.0 `Create` activities wrapping `Note` objects.
 - **Audience**: Addressed to `https://www.w3.org/ns/activitystreams#Public`.
-- **Read-Only Actor**: The actor has no `inbox`, `followers` or `following` link, no `publicKey` and no HTTP Signatures code. Thus a remote server cannot follow the actor or deliver to it. It can only read the outbox. To follow, people use the Pixelfed account `@dan@pixelfed.danielpetty.com`. Actor ids contain the domain, so federation waits for the final domain.
+- **Read-Only Actor**: The actor has no `inbox`, `followers` or `following` link, no `publicKey` and no HTTP Signatures code. Thus a remote server cannot follow the actor or deliver to it. It can only read the outbox. To follow, people use the Pixelfed account `@dan@pixelfed.danielpetty.com`. Actor ids contain the domain. GitHub Pages serves the front page at `danielpetty.com`, so no server answers for these ids there, and federation needs a host of its own.
 - **Resolvable URIs**: Each id and url that the service emits under its own domain returns `200`. An unknown id returns `404`.
 
 | Path | Representation | Emitted as |

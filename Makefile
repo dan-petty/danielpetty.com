@@ -11,7 +11,7 @@ help:
 	@echo "  make restart         - Restart all container services"
 	@echo "  make logs            - Follow container logs"
 	@echo "  make status          - Check health and status of all services"
-	@echo "  make test            - Execute unit tests for Event Stream service"
+	@echo "  make test            - Execute unit tests for the Event Stream service and the front page"
 	@echo "  make test-alerts     - Run promtool unit tests for Prometheus alerts"
 	@echo "  make test-gallery-page  - Test the logic of the gallery page with Node"
 	@echo "  make test-gallery-tiler - Test the gallery tiler in the Pixelfed image"
