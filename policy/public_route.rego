@@ -3,7 +3,7 @@
 # allow list: a route of the render on that Gateway has one host and exactly one rule.
 # - The rule is compared as a whole. A filter can change the path after the match, and another port
 #   of the pod serves the metrics.
-# - The namespace of the route has one AgentgatewayPolicy. It names only the route, and it sets its
+# - The render has one AgentgatewayPolicy. It names only the route, and it sets its
 #   limits and nothing else. A policy can also change the path, and it can select a route by its label
 #   or by its backend, so a second policy fails whatever its target is. Without the limits, one route
 #   can use the capacity of the other public routes.
@@ -35,11 +35,10 @@ public_routes contains obj if {
 	parent.namespace == "ingress-public"
 }
 
-# Each AgentgatewayPolicy in the namespace of the route: its limits by name, and the rest of its spec.
-policies(route) := [{"limits": object.keys(object.get(obj.spec, "traffic", {})), "rest": object.remove(obj.spec, ["traffic"])} |
+# Each AgentgatewayPolicy of the render: its limits by name, and the rest of its spec.
+policies := [{"limits": object.keys(object.get(obj.spec, "traffic", {})), "rest": object.remove(obj.spec, ["traffic"])} |
 	some obj in objects
 	obj.kind == "AgentgatewayPolicy"
-	object.get(obj, ["metadata", "namespace"], "") == object.get(route, ["metadata", "namespace"], "")
 ]
 
 route_only(route) := {"targetRefs": [{"group": "gateway.networking.k8s.io", "kind": route.kind, "name": route.metadata.name}]}
@@ -58,6 +57,6 @@ deny contains msg if {
 
 deny contains msg if {
 	some route in public_routes
-	policies(route) != [{"limits": limits, "rest": route_only(route)}]
-	msg := sprintf("%s: the namespace must have one AgentgatewayPolicy, which names only this public route and sets only its rate, body and time limits", [name(route)])
+	policies != [{"limits": limits, "rest": route_only(route)}]
+	msg := sprintf("%s: the render must have one AgentgatewayPolicy, which names only this public route and sets only its rate, body and time limits", [name(route)])
 }

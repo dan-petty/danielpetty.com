@@ -72,12 +72,12 @@ The render of `k8s/` SHALL hold one route on the Gateway `public`. The route SHA
 - **THEN** the Gateway answers 404, and the event stream gets no request
 
 ### Requirement: The public route has its own limits
-An `AgentgatewayPolicy` SHALL limit the route on each proxy replica: 1 request a second with a burst of 29 for each client, 10 requests a second with a burst of 20 for all clients, a request body of 1 KiB and 5 seconds to the response headers. The policy SHALL name only the route and set nothing else. It SHALL be the only `AgentgatewayPolicy` of the namespace, because such a policy can also change the path of a request.
+An `AgentgatewayPolicy` SHALL limit the route on each proxy replica: 1 request a second with a burst of 29 for each client, 10 requests a second with a burst of 20 for all clients, a request body of 1 KiB and 5 seconds to the response headers. The policy SHALL name only the route and set nothing else. It SHALL be the only `AgentgatewayPolicy` of the render of `k8s/`, because such a policy can also change the path of a request.
 
 #### Scenario: A policy that can change the request fails the check
-- **WHEN** the policy of the public route sets a transformation, or the namespace has a second `AgentgatewayPolicy` with any target, and `make k8s-policy` runs
+- **WHEN** the policy of the public route sets a transformation, or the render has a second `AgentgatewayPolicy` with any target or namespace, and `make k8s-policy` runs
 - **THEN** the command fails and names the route
 
 #### Scenario: A route with no limits fails the check
-- **WHEN** the render holds a public route that no `AgentgatewayPolicy` of its namespace names, or a policy that lacks one of the limits, and `make k8s-policy` runs
+- **WHEN** the render holds a public route that no `AgentgatewayPolicy` names, or a policy that lacks one of the limits, and `make k8s-policy` runs
 - **THEN** the command fails and names the route

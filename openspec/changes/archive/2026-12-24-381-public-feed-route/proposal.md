@@ -9,7 +9,7 @@
 - `k8s/event-stream/route.yaml` adds the HTTPRoute `event-stream-feed` on the Gateway `public`: the host `api.danielpetty.com`, the exact path `/feed.json` and the method `GET`.
 - The same file adds an AgentgatewayPolicy with the limits of that route: the rate for each client, the rate for all clients, the body size and the time.
 - The NetworkPolicy `event-stream-ingress` admits the pods of the Gateway `public` to TCP 8000. The pod has the label `public-ingress-target`, which the egress policy of the Gateway selects.
-- `policy/public_route.rego` fails when a public route of the render has another host or another rule, or when the namespace has another AgentgatewayPolicy than the one with the limits.
+- `policy/public_route.rego` fails when a public route of the render has another host or another rule, or when the render has another AgentgatewayPolicy than the one with the limits.
 - The Ingresses of the private site do not change. #328 moves them.
 - The change fits one pull request.
 

@@ -111,9 +111,14 @@ test_limits_with_a_selector_too_fail if {
 	count(failures([route(hosts, [rule]), wider])) == 1
 }
 
-test_a_policy_of_another_namespace_is_free if {
-	other := object.union(limits, {"metadata": {"name": "other", "namespace": "elsewhere"}})
-	count(failures([route(hosts, [rule]), limits, other])) == 0
+test_a_second_policy_with_no_namespace_fails if {
+	other := object.union(object.remove(limits, ["metadata"]), {"metadata": {"name": "other"}})
+	count(failures([route(hosts, [rule]), limits, other])) == 1
+}
+
+test_a_policy_with_no_rate_limit_fails if {
+	partial := json.remove(limits, ["spec/traffic/rateLimit"])
+	count(failures([route(hosts, [rule]), partial])) == 1
 }
 
 test_a_policy_with_no_time_limit_fails if {
