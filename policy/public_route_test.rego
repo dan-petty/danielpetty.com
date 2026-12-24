@@ -6,6 +6,8 @@ failures(objects) := {m | some m in public_route.deny with input as [{"path": "-
 
 feed := {"method": "GET", "path": {"type": "Exact", "value": "/feed.json"}}
 
+docs := {"method": "GET", "path": {"type": "Exact", "value": "/docs"}}
+
 route(hosts, rules) := {
 	"apiVersion": "gateway.networking.k8s.io/v1",
 	"kind": "HTTPRoute",
@@ -21,36 +23,74 @@ limits := {
 	"apiVersion": "agentgateway.dev/v1alpha1",
 	"kind": "AgentgatewayPolicy",
 	"metadata": {"name": "feed", "namespace": "app"},
-	"spec": {"targetRefs": [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": "feed"}]},
+	"spec": {
+		"targetRefs": [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": "feed"}],
+		"traffic": {
+			"rateLimit": {"local": [{"requests": 1, "unit": "Seconds"}]},
+			"buffer": {"request": {"maxBytes": "1Ki"}},
+			"timeouts": {"request": "5s"},
+		},
+	},
 }
+
+backends := [{"name": "event-stream", "port": 8000}]
+
+rule := {"matches": [feed], "backendRefs": backends}
+
+rule_with(fields) := object.union(rule, fields)
 
 hosts := ["api.danielpetty.com"]
 
 refused(rules) if count(failures([route(hosts, rules), limits])) == 1
 
-test_the_feed_passes if count(failures([route(hosts, [{"matches": [feed]}]), limits])) == 0
+test_the_feed_passes if count(failures([route(hosts, [rule]), limits])) == 0
 
-test_a_second_path_fails if refused([{"matches": [feed, {"method": "GET", "path": {"type": "Exact", "value": "/docs"}}]}])
+test_a_second_path_fails if refused([rule_with({"matches": [feed, docs]})])
 
-test_a_second_rule_fails if refused([{"matches": [feed]}, {"matches": [{"method": "GET", "path": {"type": "Exact", "value": "/docs"}}]}])
+test_a_second_rule_fails if refused([rule, rule_with({"matches": [docs]})])
 
-test_a_path_prefix_fails if refused([{"matches": [{"method": "GET", "path": {"type": "PathPrefix", "value": "/feed.json"}}]}])
+test_a_path_prefix_fails if refused([rule_with({"matches": [{"method": "GET", "path": {"type": "PathPrefix", "value": "/feed.json"}}]})])
 
-test_a_match_with_no_method_fails if refused([{"matches": [{"path": {"type": "Exact", "value": "/feed.json"}}]}])
+test_a_match_with_no_method_fails if refused([rule_with({"matches": [{"path": {"type": "Exact", "value": "/feed.json"}}]})])
 
-test_another_method_fails if refused([{"matches": [object.union(feed, {"method": "POST"})]}])
+test_another_method_fails if refused([rule_with({"matches": [object.union(feed, {"method": "POST"})]})])
 
-test_a_rule_with_no_match_fails if refused([{"backendRefs": [{"name": "event-stream", "port": 8000}]}])
+test_a_rule_with_no_match_fails if refused([{"backendRefs": backends}])
 
-test_another_host_fails if count(failures([route(["hooks.example.com"], [{"matches": [feed]}]), limits])) == 1
+test_a_route_with_no_rules_fails if {
+	bare := route(hosts, [])
+	count(failures([object.union(object.remove(bare, ["spec"]), {"spec": object.remove(bare.spec, ["rules"])}), limits])) == 1
+}
 
-test_a_second_host_fails if count(failures([route(["api.danielpetty.com", "hooks.example.com"], [{"matches": [feed]}]), limits])) == 1
+test_a_changed_path_fails if {
+	rewrite := {"type": "URLRewrite", "urlRewrite": {"path": {"type": "ReplaceFullPath", "replaceFullPath": "/docs"}}}
+	refused([rule_with({"filters": [rewrite]})])
+}
 
-test_a_route_with_no_limits_fails if count(failures([route(hosts, [{"matches": [feed]}])])) == 1
+test_another_port_fails if refused([rule_with({"backendRefs": [{"name": "event-stream", "port": 9090}]})])
+
+test_a_second_backend_fails if refused([rule_with({"backendRefs": array.concat(backends, [{"name": "other", "port": 8000}])})])
+
+test_another_host_fails if count(failures([route(["hooks.example.com"], [rule]), limits])) == 1
+
+test_a_second_host_fails if count(failures([route(["api.danielpetty.com", "hooks.example.com"], [rule]), limits])) == 1
+
+test_a_route_with_no_limits_fails if count(failures([route(hosts, [rule])])) == 1
 
 test_limits_of_another_route_fail if {
 	other := object.union(limits, {"spec": {"targetRefs": [{"kind": "HTTPRoute", "name": "other"}]}})
-	count(failures([route(hosts, [{"matches": [feed]}]), other])) == 1
+	count(failures([route(hosts, [rule]), other])) == 1
+}
+
+test_a_policy_that_changes_the_request_fails if {
+	path := {"transformation": {"request": {"set": [{"name": ":path", "value": "'/docs'"}]}}}
+	changed := object.union(limits, {"spec": {"traffic": path}})
+	count(failures([route(hosts, [rule]), changed])) == 1
+}
+
+test_a_policy_with_no_time_limit_fails if {
+	partial := json.remove(limits, ["spec/traffic/timeouts"])
+	count(failures([route(hosts, [rule]), partial])) == 1
 }
 
 test_a_private_route_is_free if {

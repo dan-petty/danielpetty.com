@@ -5,7 +5,7 @@
 
 This repository holds the front page of Daniel Petty and a personal containerized Fediverse server. The server combines a real-time **Personal Event Stream** (aggregating public internet activity and exposing an ActivityPub actor) with a **Pixelfed** photo-sharing instance.
 
-> **Status:** GitHub Pages serves the front page at [dan-petty.github.io/danielpetty.com](https://dan-petty.github.io/danielpetty.com/). The page is made for the address `https://danielpetty.com/`, which works when GitHub Pages and its DNS records are set for it. The server is not public. It runs on a temporary host with federation off. To run it on a workstation, see [Local Development Stack](#local-development-stack).
+> **Status:** GitHub Pages serves the front page at [dan-petty.github.io/danielpetty.com](https://dan-petty.github.io/danielpetty.com/). The page is made for the address `https://danielpetty.com/`, which works when GitHub Pages and its DNS records are set for it. The server is not public, except for the path of the JSON Feed ([Planned Public Addresses](#planned-public-addresses)). It runs on a temporary host with federation off. To run it on a workstation, see [Local Development Stack](#local-development-stack).
 
 ---
 
@@ -65,7 +65,7 @@ The authoritative hosted deployment runs on the k3s cluster at `danielpetty-com.
    middlewares protect public routes.
 4. **Public feed**: `https://api.danielpetty.com/feed.json` takes a different way. An isolated Cloudflare tunnel sends it
    to the Gateway `public` of agentgateway, and the HTTPRoute `event-stream-feed` admits only `GET /feed.json`.
-   `policy/public_route.rego` refuses a wider route in this repository.
+   `policy/public_route.rego` refuses a public route with another host or rule, and a request change in its policy.
 5. **Metrics**: Prometheus scrapes internal telemetry on private port 9090 from the `monitoring` namespace.
 
 ### GitOps & Delivery

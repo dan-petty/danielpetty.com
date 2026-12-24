@@ -9,7 +9,7 @@
 - `k8s/event-stream/route.yaml` adds the HTTPRoute `event-stream-feed` on the Gateway `public`: the host `api.danielpetty.com`, the exact path `/feed.json` and the method `GET`.
 - The same file adds an AgentgatewayPolicy with the limits of that route: the rate for each client, the rate for all clients, the body size and the time.
 - The NetworkPolicy `event-stream-ingress` admits the pods of the Gateway `public` to TCP 8000. The pod has the label `public-ingress-target`, which the egress policy of the Gateway selects.
-- `policy/public_route.rego` fails when a public route of the render serves another host, path or method, or has no limits.
+- `policy/public_route.rego` fails when a public route of the render has another host or another rule, or when its AgentgatewayPolicy sets anything but the limits.
 - The Ingresses of the private site do not change. #328 moves them.
 - The change fits one pull request.
 
@@ -27,7 +27,7 @@ None.
 
 - The environment must first permit the host for the namespace and the kind `AgentgatewayPolicy` for the service. Without them, Argo CD refuses the sync of the whole service.
 - The new pod label restarts the event stream one time. The update strategy is `Recreate`, so the private site has no answer for some seconds.
-- The address answers on the internet only after the environment adds the tunnel rule and the DNS record.
+- The address answers on the internet only after the environment adds the tunnel rule, the edge rules and the DNS record.
 
 ## Feasibility
 
@@ -37,4 +37,4 @@ None.
 
 ## Existing Tool Considered
 
-The Gateway API and agentgateway cover the route and its limits, and conftest runs the check. The change writes one Rego policy of about 60 lines for a rule that only this repository has: about 5,000 tokens to build, and one file with its test to keep. It deletes no internal code.
+The Gateway API and agentgateway cover the route and its limits, and conftest runs the check. The change writes one Rego policy of about 65 lines for a rule that only this repository has: about 5,000 tokens to build, and one file with its test to keep. It deletes no internal code.
