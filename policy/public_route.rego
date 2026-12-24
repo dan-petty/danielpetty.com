@@ -3,8 +3,10 @@
 # allow list: a route of the render on that Gateway has one host and exactly one rule.
 # - The rule is compared as a whole. A filter can change the path after the match, and another port
 #   of the pod serves the metrics.
-# - An AgentgatewayPolicy that names the route sets its limits and nothing else, because it can also
-#   change the path. Without these limits, one route can use the capacity of the other public routes.
+# - The namespace of the route has one AgentgatewayPolicy. It names only the route, and it sets its
+#   limits and nothing else. A policy can also change the path, and it can select a route by its label
+#   or by its backend, so a second policy fails whatever its target is. Without the limits, one route
+#   can use the capacity of the other public routes.
 # `make k8s-policy` gives this policy the render of k8s/ as one input with `conftest test --combine`.
 package public_route
 
@@ -15,7 +17,7 @@ feed_rule := {
 	"backendRefs": [{"name": "event-stream", "port": 8000}],
 }
 
-limits := {"traffic.rateLimit", "traffic.buffer", "traffic.timeouts"}
+limits := {"rateLimit", "buffer", "timeouts"}
 
 objects contains entry.contents if {
 	is_array(input)
@@ -33,17 +35,14 @@ public_routes contains obj if {
 	parent.namespace == "ingress-public"
 }
 
-# The settings of each AgentgatewayPolicy that names the route.
-settings(route) := {sprintf("%s.%s", [section, setting]) |
+# Each AgentgatewayPolicy in the namespace of the route: its limits by name, and the rest of its spec.
+policies(route) := [{"limits": object.keys(object.get(obj.spec, "traffic", {})), "rest": object.remove(obj.spec, ["traffic"])} |
 	some obj in objects
 	obj.kind == "AgentgatewayPolicy"
 	object.get(obj, ["metadata", "namespace"], "") == object.get(route, ["metadata", "namespace"], "")
-	some target in obj.spec.targetRefs
-	target.kind == route.kind
-	target.name == route.metadata.name
-	some section in ["traffic", "backend", "frontend"]
-	some setting, _ in obj.spec[section]
-}
+]
+
+route_only(route) := {"targetRefs": [{"group": "gateway.networking.k8s.io", "kind": route.kind, "name": route.metadata.name}]}
 
 deny contains msg if {
 	some route in public_routes
@@ -59,6 +58,6 @@ deny contains msg if {
 
 deny contains msg if {
 	some route in public_routes
-	settings(route) != limits
-	msg := sprintf("%s: an AgentgatewayPolicy must set the rate, body and time limits of this public route, and nothing else", [name(route)])
+	policies(route) != [{"limits": limits, "rest": route_only(route)}]
+	msg := sprintf("%s: the namespace must have one AgentgatewayPolicy, which names only this public route and sets only its rate, body and time limits", [name(route)])
 }

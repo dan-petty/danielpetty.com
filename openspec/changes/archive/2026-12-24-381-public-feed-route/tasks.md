@@ -4,7 +4,7 @@
 
 Kind: behavior. Changes: `policy/public_route.rego`, `policy/public_route_test.rego`.
 
-- [x] 1.1 Write failing tests: a second path, a second rule, a path prefix, no method, another method, no match, no rule, a changed path, another port, a second backend, another host, a second host, no limits, a missing limit and a policy that changes the request.
+- [x] 1.1 Write failing tests: a second path, a second rule, a path prefix, no method, another method, no match, no rule, a changed path, another port, a second backend, another host, a second host, no limits, a missing limit, a policy that changes the request and a second policy with another target.
   - Verification: `$ conftest verify -p policy` fails without `policy/public_route.rego`
 - [x] 1.2 Write the policy.
   - Verification: `$ make k8s-policy` exits 0

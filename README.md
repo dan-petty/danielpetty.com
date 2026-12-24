@@ -65,7 +65,7 @@ The authoritative hosted deployment runs on the k3s cluster at `danielpetty-com.
    middlewares protect public routes.
 4. **Public feed**: `https://api.danielpetty.com/feed.json` takes a different way. An isolated Cloudflare tunnel sends it
    to the Gateway `public` of agentgateway, and the HTTPRoute `event-stream-feed` admits only `GET /feed.json`.
-   `policy/public_route.rego` refuses a public route with another host or rule, and a request change in its policy.
+   `policy/public_route.rego` refuses a public route with another host or rule, and a second AgentgatewayPolicy beside it.
 5. **Metrics**: Prometheus scrapes internal telemetry on private port 9090 from the `monitoring` namespace.
 
 ### GitOps & Delivery

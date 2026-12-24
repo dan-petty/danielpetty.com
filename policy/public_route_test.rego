@@ -83,9 +83,37 @@ test_limits_of_another_route_fail if {
 }
 
 test_a_policy_that_changes_the_request_fails if {
-	path := {"transformation": {"request": {"set": [{"name": ":path", "value": "'/docs'"}]}}}
-	changed := object.union(limits, {"spec": {"traffic": path}})
+	changed := object.union(limits, {"spec": {"traffic": docs_path}})
 	count(failures([route(hosts, [rule]), changed])) == 1
+}
+
+docs_path := {"transformation": {"request": {"set": [{"name": ":path", "value": "'/docs'"}]}}}
+
+with_policy(spec) := failures([route(hosts, [rule]), limits, {
+	"apiVersion": "agentgateway.dev/v1alpha1",
+	"kind": "AgentgatewayPolicy",
+	"metadata": {"name": "second", "namespace": "app"},
+	"spec": spec,
+}])
+
+test_a_second_policy_with_a_selector_fails if {
+	selector := {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "matchLabels": {"app": "feed"}}
+	count(with_policy({"targetSelectors": [selector], "traffic": docs_path})) == 1
+}
+
+test_a_second_policy_of_the_backend_fails if {
+	service := {"group": "", "kind": "Service", "name": "event-stream"}
+	count(with_policy({"targetRefs": [service], "backend": docs_path})) == 1
+}
+
+test_limits_with_a_selector_too_fail if {
+	wider := object.union(limits, {"spec": {"targetSelectors": [{"kind": "HTTPRoute", "matchLabels": {"app": "feed"}}]}})
+	count(failures([route(hosts, [rule]), wider])) == 1
+}
+
+test_a_policy_of_another_namespace_is_free if {
+	other := object.union(limits, {"metadata": {"name": "other", "namespace": "elsewhere"}})
+	count(failures([route(hosts, [rule]), limits, other])) == 0
 }
 
 test_a_policy_with_no_time_limit_fails if {
