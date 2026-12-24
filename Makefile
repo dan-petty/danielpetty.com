@@ -2,7 +2,7 @@
 # Makefile — danielpetty.com Fediverse Stack Management
 # ==============================================================================
 
-.PHONY: help up down restart logs status test test-alerts test-gallery-page test-gallery-tiler lint k8s-policy dashboards dashboards-check clean
+.PHONY: help up down restart logs status test test-alerts test-front-page test-gallery-page test-gallery-tiler lint k8s-policy dashboards dashboards-check clean
 
 help:
 	@echo "Available commands for danielpetty.com:"
@@ -13,6 +13,7 @@ help:
 	@echo "  make status          - Check health and status of all services"
 	@echo "  make test            - Execute unit tests for the Event Stream service and the front page"
 	@echo "  make test-alerts     - Run promtool unit tests for Prometheus alerts"
+	@echo "  make test-front-page - Test the script of the front page with Node"
 	@echo "  make test-gallery-page  - Test the logic of the gallery page with Node"
 	@echo "  make test-gallery-tiler - Test the gallery tiler in the Pixelfed image"
 	@echo "  make lint            - Run Ruff linter on Python services"
@@ -49,6 +50,9 @@ dashboards:
 dashboards-check:
 	devops grafana dashboards generate --check k8s/event-stream/dashboard.toml
 	devops grafana dashboards generate --check k8s/pixelfed/dashboard.toml
+
+test-front-page:
+	node --test services/event-stream/tests/live.test.mjs
 
 test-gallery-page:
 	node --test k8s/pixelfed/gallery/site/lib.test.js

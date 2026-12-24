@@ -106,7 +106,7 @@ jobs:
         run: make test-gallery-tiler
 
   test-gallery-page:
-    name: Test Gallery Page Logic
+    name: Test Page Scripts
     if: github.event_name != 'push'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -117,7 +117,7 @@ jobs:
           persist-credentials: false
 
       - name: Run Node Tests
-        run: make test-gallery-page
+        run: make test-gallery-page test-front-page
 
   # A run that cannot publish builds and scans the image: a pull request, and a manual run on a
   # branch other than main. Its token can only read, so it cannot push.
