@@ -22,6 +22,8 @@ SETTING_NAMES = (
     "EVENT_DB_PATH",
     "PIXELFED_URL",
     "METRICS_PORT",
+    "SITE_URL",
+    "FEED_URL",
 )
 BASE_ENV = {"APP_DOMAIN": "example.com", "ACTOR_NAME": "dan"}
 

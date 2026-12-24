@@ -24,6 +24,8 @@ configMapGenerator:
   - name: event-stream
     literals:
       - APP_DOMAIN=danielpetty-com.example.com
+      - SITE_URL=https://danielpetty.com/
+      - FEED_URL=https://api.danielpetty.com/feed.json
       - BLOG_RSS_URLS=
       - HARVEST_INTERVAL_SECONDS=300
       - EVENT_DB_PATH=/data/events.db

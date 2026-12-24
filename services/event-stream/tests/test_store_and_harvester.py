@@ -32,11 +32,13 @@ async def test_store_lifecycle(tmp_path: pytest.TempPathFactory) -> None:
 
     # Duplicate source + source_id update
     item.title = "Initial commit updated"
+    item.tags = ["git", "push"]
     await store.save_activity(item)
 
     items = await store.get_recent(limit=10)
     assert len(items) == 1
     assert items[0].title == "Initial commit updated"
+    assert items[0].tags == ["git", "push"]
     assert await store.count() == 1
 
     fetched = await store.get_by_id("act-1")
@@ -111,6 +113,30 @@ def test_parse_github_event() -> None:
     assert item.source == "github"
     assert item.source_id == "999888"
     assert item.title == "Pushed to dan-petty/danielpetty.com (main)"
+    assert item.tags == ["github", "code", "dan-petty/danielpetty.com", "push"]
+
+
+def test_parse_github_release() -> None:
+    """A release names its version and its repository, and has the type tag of a release."""
+    event = {
+        "id": "555444",
+        "type": "ReleaseEvent",
+        "created_at": "2026-09-14T17:00:00Z",
+        "repo": {"name": "dan-petty/devops-cli"},
+        "payload": {
+            "action": "published",
+            "release": {
+                "tag_name": "v1.2.3",
+                "html_url": "https://github.com/dan-petty/devops-cli/releases/tag/v1.2.3",
+            },
+        },
+    }
+
+    item = _parse_github_event(event)
+
+    assert item is not None
+    assert item.title == "Released v1.2.3 for dan-petty/devops-cli"
+    assert item.tags == ["github", "code", "dan-petty/devops-cli", "release"]
 
 
 @pytest.mark.parametrize(("action", "verb"), [("opened", "Opened"), ("merged", "Merged")])
@@ -123,6 +149,7 @@ def test_parse_github_pull_request(action: str, verb: str) -> None:
     assert item.content == f"Pull request {action}."
     assert item.url == "https://github.com/dan-petty/devops-cli/pull/42"
     assert item.published_at == "2026-09-14T16:00:00Z"
+    assert item.tags == ["github", "code", "dan-petty/devops-cli", f"pr-{action}"]
 
 
 @pytest.mark.parametrize("action", ["labeled", "closed", "reopened"])

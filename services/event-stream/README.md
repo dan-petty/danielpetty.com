@@ -3,9 +3,9 @@
 Lightweight, asynchronous event aggregator and ActivityPub actor for [danielpetty.com](https://danielpetty.com).
 
 ## Features
-- **Activity Harvester**: Ingests public GitHub activity (`dan-petty`): pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`) and releases (`ReleaseEvent`). It also ingests RSS/Atom articles.
+- **Activity Harvester**: Ingests public GitHub activity (`dan-petty`): pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`) and releases (`ReleaseEvent`). It also ingests RSS/Atom articles. The last tag of each GitHub item is its type: `push`, `pr-opened`, `pr-merged` or `release`.
 - **ActivityPub Actor**: Implements W3C ActivityPub / ActivityStreams 2.0 actor (`/users/dan`), WebFinger (`/.well-known/webfinger`), and OrderedCollection outbox (`/users/dan/outbox`).
-- **Real-Time Stream**: Live Server-Sent Events (SSE) feed (`/api/stream/events`) and JSON Feed v1.1 (`/feed.json`).
+- **Real-Time Stream**: Live Server-Sent Events (SSE) feed (`/api/stream/events`) and JSON Feed v1.1 of the recent public work (`/feed.json`).
 - **Timeline Web Interface**: Responsive timeline UI for public visitors, in a light and a dark form. Jinja2 templates in `src/templates` render the timeline page and the note pages, with autoescape on. The look comes from the design base in `src/static/design` (README.md of the repository, "Design Base of the Pages"). `src/static/style.css` holds only the rules that the base does not give.
 - **Persistence**: Async SQLite storage (`aiosqlite`) with idempotent deduplication.
 
@@ -14,6 +14,43 @@ Lightweight, asynchronous event aggregator and ActivityPub actor for [danielpett
 The service mounts `src/static` at `/static`. Each response for a file under `/static/` with status `200`, `206` or `304` carries `Cache-Control: public, max-age=31536000, immutable`. Error responses (`4xx`/`5xx`) and paths outside `/static/` carry no such header. The middleware `StaticCacheControlMiddleware` in `src/static_assets.py` sets it.
 
 The service computes the version of the static files from the relative path and content of each file under `src/static` with SHA-256, and gives the first 12 hexadecimal characters to the templates as `static_version`. Each `/static` link of the timeline page and the note page has the query `?v={{ static_version }}`, so a deploy that changes a static file changes each link address with no hand-set number.
+
+## Public feed
+
+`/feed.json` is made for anonymous readers. The timeline page does not use it: the page reads `/api/activities` and `/api/stream/events`, which keep each item.
+
+| Rule | Value |
+| --- | --- |
+| Items | Merged pull requests and releases from the public GitHub events. An item of another type or of another source is never in the feed. |
+| Age and number | At most 14 days old, and at most the 50 newest items. |
+| Fields of an item | `id`, `url`, `title`, `content_text`, `date_published` and `tags`. |
+| Text | `content_text` repeats the title, because JSON Feed 1.1 requires a content field. The text of a release is not in the feed. |
+| Date | `date_published` has the UTC date with the time `00:00:00Z`. |
+| Tags | The tags hold the repository (`owner/name`) and the type (`pr-merged` or `release`). |
+| Addresses | `SITE_URL` gives `home_page_url`, and `FEED_URL` gives `feed_url`. |
+| Headers | `Cache-Control: public, max-age=300` and `Access-Control-Allow-Origin: *`. No other route sends these two values. |
+
+### Remove a repository that becomes private
+
+The harvester reads only public events, but it keeps the rows that it has. When a repository becomes private, its items stay in the feed for at most 14 days. They stay longer in the timeline. To remove them at once, run this command. Replace `owner/name` with the name of the repository, in the letter case that GitHub shows:
+
+```bash
+kubectl -n danielpetty-com exec -i deployment/event-stream -- python - owner/name <<'EOF'
+import os
+import sqlite3
+import sys
+
+with sqlite3.connect(os.environ["EVENT_DB_PATH"]) as db:
+    rows = db.execute(
+        "DELETE FROM activities WHERE source = 'github' "
+        "AND EXISTS (SELECT 1 FROM json_each(tags_json) WHERE value = ?)",
+        sys.argv[1:],
+    )
+    print(rows.rowcount, "rows deleted")
+EOF
+```
+
+A browser or a cache can keep the old feed for 5 more minutes.
 
 ## Probes
 
@@ -44,7 +81,7 @@ The service reads its settings from environment variables when it starts (`pydan
 
 | Setting | Type | Default | Required | Use |
 | --- | --- | --- | --- | --- |
-| `APP_DOMAIN` | host name | none | yes | Host of the actor, WebFinger, outbox, NodeInfo, object, note and feed URLs, and of the handle on the timeline page. |
+| `APP_DOMAIN` | host name | none | yes | Host of the actor, WebFinger, outbox, NodeInfo, object and note URLs, and of the handle on the timeline page. |
 | `ACTOR_NAME` | string | `dan` | no | Name of the ActivityPub actor. The handle is `@ACTOR_NAME@APP_DOMAIN`. |
 | `DISPLAY_NAME` | string | `Daniel Petty` | no | Display name of the actor, and the name on the timeline page. |
 | `SUMMARY` | string | `Personal public internet activity stream and federated notes` | no | Summary of the actor and description of the JSON Feed. |
@@ -55,6 +92,8 @@ The service reads its settings from environment variables when it starts (`pydan
 | `HARVEST_INTERVAL_SECONDS` | integer, 60 or more | `300` | no | Time between two harvest runs. |
 | `EVENT_DB_PATH` | file path | `/data/events.db` | no | SQLite database file. |
 | `PIXELFED_URL` | `http` or `https` URL | none | no | Target of the Pixelfed link on the timeline page. With no value, the page shows no Pixelfed link. |
+| `SITE_URL` | `http` or `https` URL | `https://<APP_DOMAIN>/` | no | `home_page_url` of the JSON Feed. |
+| `FEED_URL` | `http` or `https` URL | `https://<APP_DOMAIN>/feed.json` | no | `feed_url` of the JSON Feed. |
 | `METRICS_PORT` | integer, 1 to 65535 | `9090` | no | Port of the Prometheus metrics listener. |
 
 ## Metrics

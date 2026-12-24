@@ -1,6 +1,7 @@
 """SQLite persistence layer for normalized activity events."""
 
 import json
+import sqlite3
 from pathlib import Path
 
 import aiosqlite
@@ -24,6 +25,21 @@ CREATE TABLE IF NOT EXISTS activities (
 CREATE INDEX IF NOT EXISTS idx_activities_published ON activities (published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_activities_source ON activities (source);
 """
+
+
+def _to_item(row: sqlite3.Row) -> ActivityItem:
+    """Return the item of a row with the columns id to media_json, in table order."""
+    return ActivityItem(
+        id=row[0],
+        source=row[1],
+        source_id=row[2],
+        title=row[3],
+        content=row[4],
+        url=row[5],
+        published_at=row[6],
+        tags=json.loads(row[7]),
+        media_urls=json.loads(row[8]),
+    )
 
 
 class ActivityStore:
@@ -55,7 +71,8 @@ class ActivityStore:
         ON CONFLICT(source, source_id) DO UPDATE SET
             title=excluded.title,
             content=excluded.content,
-            url=excluded.url
+            url=excluded.url,
+            tags_json=excluded.tags_json
         """
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
@@ -87,21 +104,33 @@ class ActivityStore:
             aiosqlite.connect(self.db_path) as db,
             db.execute(query, (limit, offset)) as cursor,
         ):
-            rows = await cursor.fetchall()
-            return [
-                ActivityItem(
-                    id=row[0],
-                    source=row[1],
-                    source_id=row[2],
-                    title=row[3],
-                    content=row[4],
-                    url=row[5],
-                    published_at=row[6],
-                    tags=json.loads(row[7]),
-                    media_urls=json.loads(row[8]),
-                )
-                for row in rows
-            ]
+            return [_to_item(row) for row in await cursor.fetchall()]
+
+    async def get_github_work(
+        self, types: tuple[str, ...], since: str, limit: int
+    ) -> list[ActivityItem]:
+        """Fetch the newest GitHub items that have one of the type tags, published at since or later.
+
+        This is an allow list: an item of another source or of another type never matches.
+        since is ISO 8601 UTC in the format of published_at, so the text comparison sorts by date.
+        """
+        query = """
+        SELECT id, source, source_id, title, content, url, published_at, tags_json, media_json
+        FROM activities
+        WHERE source = 'github'
+          AND published_at >= ?
+          AND EXISTS (
+              SELECT 1 FROM json_each(tags_json)
+              WHERE value IN (SELECT value FROM json_each(?))
+          )
+        ORDER BY published_at DESC
+        LIMIT ?
+        """
+        async with (
+            aiosqlite.connect(self.db_path) as db,
+            db.execute(query, (since, json.dumps(types), limit)) as cursor,
+        ):
+            return [_to_item(row) for row in await cursor.fetchall()]
 
     async def latest_rowid(self) -> int:
         """Return the rowid of the newest stored item, or 0 when the store is empty.
@@ -130,24 +159,7 @@ class ActivityStore:
             aiosqlite.connect(self.db_path) as db,
             db.execute(query, (rowid, limit)) as cursor,
         ):
-            rows = await cursor.fetchall()
-            return [
-                (
-                    row[0],
-                    ActivityItem(
-                        id=row[1],
-                        source=row[2],
-                        source_id=row[3],
-                        title=row[4],
-                        content=row[5],
-                        url=row[6],
-                        published_at=row[7],
-                        tags=json.loads(row[8]),
-                        media_urls=json.loads(row[9]),
-                    ),
-                )
-                for row in rows
-            ]
+            return [(row[0], _to_item(row[1:])) for row in await cursor.fetchall()]
 
     async def check(self, timeout: float) -> None:
         """Run one short query. Raise sqlite3.Error when the store cannot answer.
@@ -178,16 +190,4 @@ class ActivityStore:
             db.execute(query, (item_id,)) as cursor,
         ):
             row = await cursor.fetchone()
-            if not row:
-                return None
-            return ActivityItem(
-                id=row[0],
-                source=row[1],
-                source_id=row[2],
-                title=row[3],
-                content=row[4],
-                url=row[5],
-                published_at=row[6],
-                tags=json.loads(row[7]),
-                media_urls=json.loads(row[8]),
-            )
+            return _to_item(row) if row else None

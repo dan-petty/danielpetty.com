@@ -1,0 +1,59 @@
+## Purpose
+
+What an anonymous reader gets from `/feed.json` of the event stream: which items, which fields, which addresses and which response headers. The full list of the activity is not part of this feed.
+
+## ADDED Requirements
+
+### Requirement: The public feed is an allow list of open source work
+`/feed.json` SHALL give only items of the source `github` whose type tag is `pr-merged` or `release`, newest first. It SHALL give no item older than 14 days and at most 50 items, and the filter SHALL apply before the limit.
+
+#### Scenario: Other items are absent
+- **WHEN** the store holds a merged pull request, a release, a push, an opened pull request, an unknown type, a note, a blog post, a photo and an unknown source, and a note has the tag `pr-merged`
+- **THEN** the feed holds only the merged pull request and the release of the source `github`
+
+#### Scenario: Old items are absent
+- **WHEN** the store holds a merged pull request that is 14 days and 1 minute old, and one that is 13 days and 23 hours old
+- **THEN** the feed holds only the newer item
+
+#### Scenario: Refused items do not use the limit
+- **WHEN** the store holds 60 pushes and 60 older merged pull requests
+- **THEN** the feed holds the 50 newest merged pull requests
+
+### Requirement: An item of the public feed shows only public fields
+Each item SHALL have only the fields `id`, `url`, `title`, `content_text`, `date_published` and `tags`. `content_text` SHALL be equal to the title. `date_published` SHALL be the UTC date with the time `00:00:00Z`.
+
+#### Scenario: The fields of a release
+- **WHEN** the store holds a release with a text and a time of day
+- **THEN** its item has the six fields, and the response does not hold the text or the time
+
+### Requirement: Each GitHub item has a type tag
+The harvester SHALL give each GitHub item the repository and one type as tags: `push`, `pr-opened`, `pr-merged` or `release`. A later harvest of a stored item SHALL update its tags.
+
+#### Scenario: The type of each event
+- **WHEN** the harvester maps a push, an opened pull request, a merged pull request and a release
+- **THEN** the last tag of each item is its type, after the name of the repository
+
+### Requirement: The addresses of the feed are settings
+`home_page_url` SHALL be `SITE_URL`, and `feed_url` SHALL be `FEED_URL`. Without a value, each SHALL come from `APP_DOMAIN`. When both have a value, the response SHALL NOT hold `APP_DOMAIN`.
+
+#### Scenario: Both settings have a value
+- **WHEN** `APP_DOMAIN`, `SITE_URL` and `FEED_URL` name three different hosts and a test reads the feed
+- **THEN** the feed shows the two addresses, and the body and the headers do not hold `APP_DOMAIN`
+
+#### Scenario: No setting has a value
+- **WHEN** only `APP_DOMAIN` has a value
+- **THEN** the addresses are `https://<APP_DOMAIN>/` and `https://<APP_DOMAIN>/feed.json`
+
+### Requirement: Only the feed is open to other origins
+`/feed.json` SHALL send `Cache-Control: public, max-age=300` and `Access-Control-Allow-Origin: *`. No other route SHALL send `Access-Control-Allow-Origin`.
+
+#### Scenario: The headers of the routes
+- **WHEN** a page of another origin sends a GET request to `/feed.json`, `/`, `/api/activities`, the actor, the outbox, NodeInfo and `/readyz`
+- **THEN** only the response of `/feed.json` has the two headers
+
+### Requirement: The private site keeps the full list
+`/api/activities` SHALL give each item with its text and its time, also when the feed leaves the item out.
+
+#### Scenario: The list of the timeline page
+- **WHEN** the store holds a push, a note and a merged pull request that is 30 days old
+- **THEN** `/api/activities` gives the three items with all their fields
