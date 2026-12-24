@@ -1,0 +1,223 @@
+/*
+ * site.css: the parts of the front page that the design base does not give.
+ *
+ * The design base is in design/. The command `devops design export` of dan-petty/devops-cli writes
+ * it: do not edit those files. Each color, font, length and time below is a variable of the base.
+ * The two @media widths are --breakpoint-md (40rem) and --breakpoint-lg (75rem).
+ */
+
+/* ---------- Page ---------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  scroll-padding-top: var(--space-16);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-family-serif);
+  font-size: var(--font-size-md);
+  line-height: var(--font-line-height-reading);
+}
+
+h1, h2, h3 { text-wrap: balance; }
+p { margin: 0 0 var(--space-4); }
+
+a {
+  color: var(--color-accent);
+  text-decoration-thickness: var(--border-width-hairline);
+  text-underline-offset: var(--space-1);
+}
+
+:focus-visible {
+  outline: var(--border-width-focus) solid var(--color-focus);
+  outline-offset: var(--border-width-focus);
+}
+
+.wrap {
+  max-width: var(--size-full);
+  margin-inline: auto;
+  padding-inline:
+    calc(var(--size-gutter) + env(safe-area-inset-left, 0px))
+    calc(var(--size-gutter) + env(safe-area-inset-right, 0px));
+}
+
+/* The skip link is off the screen until it has the focus. */
+.skip {
+  position: absolute;
+  left: var(--space-4);
+  top: calc(-1 * var(--space-16));
+  z-index: 20;
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--color-fg);
+  color: var(--color-bg);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+}
+.skip:focus { top: var(--space-2); }
+
+/* The menu bar has the full width of the page, and its content is on the lines of `.wrap`. */
+.site-header {
+  padding-inline:
+    max(
+      calc(var(--size-gutter) + env(safe-area-inset-left, 0px)),
+      calc((100% - var(--size-full)) / 2 + var(--size-gutter))
+    )
+    max(
+      calc(var(--size-gutter) + env(safe-area-inset-right, 0px)),
+      calc((100% - var(--size-full)) / 2 + var(--size-gutter))
+    );
+}
+
+.section { padding-top: var(--space-12); }
+
+.section-lede {
+  max-width: var(--size-measure);
+  margin-bottom: var(--space-8);
+  color: var(--color-fg-muted);
+}
+
+.quiet {
+  color: var(--color-fg-muted);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-md);
+}
+
+/* ---------- Hero ---------- */
+
+.hero-grid { display: grid; gap: var(--space-8); align-items: center; }
+.hero-copy { min-width: 0; }
+
+.lede { max-width: var(--size-measure); }
+
+.availability {
+  margin-bottom: var(--space-4);
+  font-family: var(--font-family-sans);
+}
+.availability p { margin: 0; }
+.availability-word {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+}
+.availability-note { color: var(--color-fg); }
+
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.place {
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-family: var(--font-family-sans);
+}
+
+.art-limit { stroke-dasharray: 4 5; }
+
+/* ---------- Links ---------- */
+
+.links > :last-child { grid-column: 1 / -1; }
+
+/* ---------- Work ---------- */
+
+.roles {
+  display: grid;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roles p { margin: 0; }
+.roles h3,
+.certs-title {
+  margin: 0;
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--font-line-height-tight);
+}
+.roles .role-dates {
+  color: var(--color-phosphor);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+}
+.roles .role-place {
+  margin-block: var(--space-1) var(--space-2);
+  color: var(--color-fg-muted);
+  font-family: var(--font-family-sans);
+}
+
+.certs-title { margin-block: var(--space-8) var(--space-3); }
+.certs { margin: 0; padding-left: var(--space-6); }
+
+.more { margin: var(--space-6) 0 0; }
+
+/* A link that stands alone is a target of 24 px or more. */
+.more a,
+.foot-links a {
+  display: inline-block;
+  min-height: var(--size-target);
+}
+
+/* ---------- Projects ---------- */
+
+.grid { display: grid; gap: var(--space-6); }
+
+/* ---------- Contact and footer ---------- */
+
+.contact { padding-bottom: var(--space-16); text-align: center; }
+.contact .section-lede { margin-inline: auto; }
+
+.site-footer {
+  padding-block: var(--space-8);
+  border-top: var(--border-width-hairline) solid var(--color-border);
+  color: var(--color-fg-muted);
+  font-family: var(--font-family-sans);
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+.foot p { margin: 0; }
+.foot-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- Wider windows ---------- */
+
+@media (min-width: 40rem) { /* breakpoint.md */
+  body { font-size: var(--font-size-lg); }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .roles li {
+    display: grid;
+    grid-template-columns: var(--size-margin) minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 75rem) { /* breakpoint.lg */
+  .hero-grid {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    gap: var(--space-12);
+  }
+  .links { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .links > :last-child { grid-column: auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}

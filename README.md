@@ -1,15 +1,17 @@
-# danielpetty.com — Personal Fediverse Server
+# danielpetty.com — Front Page and Personal Fediverse Server
 
 [![CI](https://github.com/dan-petty/danielpetty.com/actions/workflows/ci.yml/badge.svg)](https://github.com/dan-petty/danielpetty.com/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Personal containerized Fediverse server, built for the domain danielpetty.com. It combines a real-time **Personal Event Stream** (aggregating public internet activity and exposing an ActivityPub actor) with a **Pixelfed** photo-sharing instance.
+This repository holds the front page of Daniel Petty and a personal containerized Fediverse server. The server combines a real-time **Personal Event Stream** (aggregating public internet activity and exposing an ActivityPub actor) with a **Pixelfed** photo-sharing instance.
 
-> **Status:** the site is not public yet. The stack runs on a temporary host with federation off, so the `danielpetty.com` addresses in this document do not answer today. To run it on a workstation, see [Local Development Stack](#local-development-stack).
+> **Status:** GitHub Pages serves the front page at [dan-petty.github.io/danielpetty.com](https://dan-petty.github.io/danielpetty.com/). The page is made for the address `https://danielpetty.com/`, which works when GitHub Pages and its DNS records are set for it. The server is not public. It runs on a temporary host with federation off. To run it on a workstation, see [Local Development Stack](#local-development-stack).
 
 ---
 
 ## Overview & Capabilities
+
+The front page is static and needs no server of this repository (the section "Front Page"). The server has two parts:
 
 1. **Personal Event Stream (`event-stream`)**:
    - **Activity Harvester**: Continuously tracks and indexes public internet activity, including GitHub pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`), and releases (`ReleaseEvent`) (`dan-petty`), blog/article RSS feeds, and micro-notes.
@@ -568,7 +570,44 @@ Three monthly CronJobs in the namespaces of their sources prove that each backup
 - **Parity.** `make k8s-policy` fails when a `Schedule` has no CronJob `k8up-restore-test`, when an `ObjectStore` has no CronJob `<cluster>-restore-test`, or when a test CronJob is suspended.
 - **Run one test by hand.** `kubectl -n <namespace> create job --from=cronjob/<name> <name>-manual`, then `kubectl -n <namespace> logs -f job/<name>-manual`. Delete the Job afterwards.
 
+## Front Page
+
+The folder `site/` holds the front page: plain HTML, CSS and SVG, with no script and no build step. The workflow `.github/workflows/pages.yml` publishes the folder at each push to `main` that changes it.
+
+| File | Content |
+| :--- | :--- |
+| `index.html` | The page |
+| `404.html` | The page for an address that does not exist |
+| `assets/design/` | The design base with its font files. Do not edit it. |
+| `assets/site.css` | The styles that the design base does not give |
+| `og-image.png` | The preview image of a link to the page, 1200x630 |
+| `favicon.svg`, `robots.txt`, `sitemap.xml` | The tab icon and the files for search engines |
+
+To see the page on a workstation, run this command and open `http://127.0.0.1:8000/`:
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1 --directory site
+```
+
+- **Facts**: [resume.yaml](https://github.com/dan-petty/resume/blob/main/resume.yaml) is the source of each job title, date and certification. When it changes, change the page also. The page does not name the present client.
+- **Addresses**: Each link to a file of the site is relative, so the page works on the address of GitHub Pages and on the domain. The canonical link, the preview tags and the sitemap name `https://danielpetty.com/`.
+- **404 page**: GitHub Pages also shows it for an address with two or more levels, such as `/a/b`. Its relative links then find no style sheet, so the visitor sees plain text and the link to the domain.
+- **Policy**: Each page has a Content-Security-Policy that permits only files of its own origin. The page has no script, no cookie and no tracking.
+- **Design base**: `devops design export` of devops-cli writes the folder. The second command finds a file that differs from the installed version:
+
+  ```bash
+  devops design export --out site/assets/design
+  devops design export --check --out site/assets/design
+  ```
+
+- **Copies of color values**: `favicon.svg` and the `theme-color` tags cannot read CSS variables, so they hold copies of `--color-accent` and `--color-bg`. When these tokens change, change the copies.
+- **Preview image**: The image is a picture in the dark theme, with the styles and the line art of the page. When the picture changes, give the file a new name, because other sites keep the old picture.
+
+`make test` checks the links, the policy, the preview tags and the styles of the two pages (`services/event-stream/tests/test_front_page.py`).
+
 ## Design Base of the Pages
+
+The front page has its own copy of the design base (the section "Front Page"). This section is about the pages of the server.
 
 The gallery page and the two pages of the event stream (the timeline and a note) have one look: the concept
 "phosphor session" of the design base of [dan-petty/devops-cli](https://github.com/dan-petty/devops-cli)
@@ -613,7 +652,7 @@ version.
 | View live logs across all containers | `make logs` |
 | View logs for a single service | `docker compose logs -f event-stream` |
 | Restart all services | `make restart` |
-| Run test suite on event stream | `make test` |
+| Run the tests of the event stream and the front page | `make test` |
 | Run code linter | `make lint` |
 | Check the render of `k8s/` against the Rego policies of `policy/` | `make k8s-policy` |
 | Stop all containers | `make down` |
@@ -653,13 +692,13 @@ docker buildx imagetools inspect ghcr.io/dan-petty/danielpetty.com/event-stream:
 
 ## Planned Public Addresses
 
-These addresses work after the move to the final domain.
+`https://danielpetty.com/` is the address of the front page. GitHub Pages serves only the files of `site/`, so no route of the event stream answers there.
 
-- **Photo Feed**: `https://pixelfed.danielpetty.com`, with the Pixelfed account `@dan@pixelfed.danielpetty.com` to follow.
-- **ActivityPub Actor**: `@dan@danielpetty.com`. It is read-only, so you cannot follow it.
-- **JSON Feed**: `https://danielpetty.com/feed.json`
-- **NodeInfo 2.0**: `https://danielpetty.com/nodeinfo/2.0`
-- **Live Event Stream**: `https://danielpetty.com/api/stream/events`
+These parts of the server are not public:
+
+- **Photo Feed**: planned at `https://pixelfed.danielpetty.com`, with the Pixelfed account `@dan@pixelfed.danielpetty.com` to follow.
+- **ActivityPub Actor**: the actor has the name `@dan@danielpetty.com`, but no server answers for it. It is read-only, so you cannot follow it.
+- **JSON Feed** (`/feed.json`), **NodeInfo 2.0** (`/nodeinfo/2.0`) and **Live Event Stream** (`/api/stream/events`): only the private host of the event stream serves them.
 
 ---
 

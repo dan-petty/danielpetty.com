@@ -1,0 +1,190 @@
+"""Tests of the static front page in `site/`, which GitHub Pages publishes (issue #375).
+
+The page set takes its look from the design base that `devops design export` writes to
+`site/assets/design`. `devops design export --check` compares that copy, so no test here does.
+"""
+
+import re
+import struct
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlsplit
+from xml.etree import ElementTree
+
+import pytest
+from test_design_base import (
+    BASE_FILES,
+    REPO,
+    _base_variables,
+    _breakpoints,
+    _component_classes,
+    _declarations,
+    _stylesheet,
+    _tokens,
+    _value_faults,
+)
+
+SITE = REPO / "site"
+BASE = SITE / "assets" / "design"
+STYLESHEET = SITE / "assets" / "site.css"
+INDEX = SITE / "index.html"
+NOT_FOUND = SITE / "404.html"
+PAGES = (INDEX, NOT_FOUND)
+ADDRESS = "https://danielpetty.com/"
+POLICY = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
+    "base-uri 'none'; form-action 'none'"
+)
+
+
+class _Document(HTMLParser):
+    """Collect each start tag of a page with its attributes, in the order of the file."""
+
+    def __init__(self, file: Path) -> None:
+        super().__init__()
+        self.tags: list[tuple[str, dict[str, str]]] = []
+        self.feed(file.read_text(encoding="utf-8"))
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.append((tag, {name: value or "" for name, value in attrs}))
+
+    def values(self, tag: str, name: str) -> list[str]:
+        return [attrs[name] for found, attrs in self.tags if found == tag and name in attrs]
+
+    def meta(self, key: str) -> str:
+        """Return the content of the one `meta` element with this name, property or http-equiv."""
+        found = [
+            attrs["content"]
+            for tag, attrs in self.tags
+            if tag == "meta" and key in (attrs.get("name"), attrs.get("property"), attrs.get("http-equiv"))
+        ]
+        assert len(found) == 1, f"{key}: {found}"
+        return found[0]
+
+    def assets(self) -> list[str]:
+        """Return each address that the browser loads with the page."""
+        links = [
+            attrs["href"]
+            for tag, attrs in self.tags
+            if tag == "link" and attrs.get("rel") != "canonical"
+        ]
+        return links + [attrs["src"] for _, attrs in self.tags if "src" in attrs]
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)
+def test_each_asset_is_a_file_of_the_site_with_a_relative_address(page: Path) -> None:
+    """A relative address works on the project address of GitHub Pages and on the final domain."""
+    assets = _Document(page).assets()
+
+    assert assets != []
+    assert [a for a in assets if urlsplit(a).scheme or urlsplit(a).netloc or a.startswith("/")] == []
+    assert [a for a in assets if not (page.parent / a).is_file()] == []
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)
+def test_page_loads_fonts_then_the_base_then_its_stylesheet(page: Path) -> None:
+    """The faces and the design base come from the export, and the page stylesheet is the last."""
+    links = [
+        attrs["href"]
+        for tag, attrs in _Document(page).tags
+        if tag == "link" and attrs.get("rel") == "stylesheet"
+    ]
+
+    assert links == [f"assets/design/{file}" for file in ("fonts.css", *BASE_FILES)] + ["assets/site.css"]
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)
+def test_page_sets_the_policy_before_it_loads_a_file(page: Path) -> None:
+    """The policy permits this origin only, and the page has no script and no style of its own."""
+    document = _Document(page)
+    names = [tag for tag, _ in document.tags]
+    policy = next(i for i, (_, a) in enumerate(document.tags) if a.get("http-equiv"))
+
+    assert document.meta("Content-Security-Policy") == POLICY
+    assert policy < names.index("link")
+    assert {"script", "style", "base", "iframe", "form"} & set(names) == set()
+    assert [tag for tag, attrs in document.tags if "style" in attrs] == []
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)
+def test_page_uses_only_the_components_of_the_base(page: Path) -> None:
+    """The design base defines each `phosphor-` class of the page."""
+    used = {
+        name
+        for _, attrs in _Document(page).tags
+        for name in attrs.get("class", "").split()
+        if name.startswith("phosphor-")
+    }
+
+    assert used != set()
+    assert used - _component_classes(BASE) == set()
+
+
+def test_page_stylesheet_reads_only_base_variables() -> None:
+    """The page stylesheet has no literal color, font, length or time, no variable of its own, and
+    no rule for a component of the base."""
+    variables = _base_variables(BASE)
+    faults = []
+    for rule in _stylesheet(STYLESHEET):
+        if rule.type == "at-rule":
+            widths = {t.serialize() for t in _tokens(rule.prelude) if t.type == "dimension"}
+            faults.extend(f"@{rule.at_keyword} {width}" for width in widths - _breakpoints(BASE))
+            continue
+        selector = "".join(token.serialize() for token in rule.prelude).strip()
+        if "phosphor-" in selector:
+            faults.append(f"{selector}: the design base owns this class")
+        for declaration in _declarations(rule):
+            at = f"line {declaration.source_line}: {declaration.name}"
+            if declaration.name.startswith("--"):
+                faults.append(f"{at}: the stylesheet declares a variable")
+            faults.extend(f"{at}: {fault}" for fault in _value_faults(declaration, variables))
+
+    assert faults == []
+
+
+def test_hero_tells_who_what_availability_and_contact() -> None:
+    """The first section holds the four facts that a visitor needs."""
+    text = INDEX.read_text(encoding="utf-8")
+    hero = text[text.index('id="top"') : text.index("</section>")]
+
+    assert re.search(r"<h1[^>]*>Daniel Petty</h1>", hero)
+    assert "cloud and DevOps engineer" in hero
+    assert "Available for hire" in hero
+    assert 'href="mailto:contact@danielpetty.com"' in hero
+
+
+def test_each_link_inside_the_page_has_its_target() -> None:
+    """Each `#name` address names an id of the page."""
+    document = _Document(INDEX)
+    ids = {attrs["id"] for _, attrs in document.tags if "id" in attrs}
+    targets = {a.removeprefix("#") for a in document.values("a", "href") if a.startswith("#")}
+
+    assert targets != set()
+    assert targets - ids == set()
+
+
+def test_link_preview_gives_absolute_addresses_and_the_true_size() -> None:
+    """A preview service reads the tags with no page address, so each address is absolute."""
+    document = _Document(INDEX)
+    image = SITE / urlsplit(document.meta("og:image")).path.lstrip("/")
+    header = image.read_bytes()[:24]
+
+    assert document.meta("og:url") == ADDRESS
+    assert document.values("link", "href")[0] == ADDRESS
+    assert document.meta("og:image") == document.meta("twitter:image") == f"{ADDRESS}og-image.png"
+    assert header[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", header[16:24]) == (1200, 630)
+    assert (document.meta("og:image:width"), document.meta("og:image:height")) == ("1200", "630")
+    assert 0 < len(document.meta("description")) <= 160
+    assert document.meta("description") == document.meta("og:description")
+    assert document.meta("description") == document.meta("twitter:description")
+
+
+def test_crawler_files_name_the_final_address() -> None:
+    """`robots.txt` names the sitemap, and the sitemap holds the one address of the site."""
+    sitemap = ElementTree.parse(SITE / "sitemap.xml")
+    addresses = [node.text for node in sitemap.iter() if node.tag.endswith("}loc")]
+
+    assert f"Sitemap: {ADDRESS}sitemap.xml" in (SITE / "robots.txt").read_text(encoding="utf-8")
+    assert addresses == [ADDRESS]
+    assert _Document(NOT_FOUND).meta("robots") == "noindex"

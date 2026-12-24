@@ -1,18 +1,15 @@
 name: Pages
 
-# Build and deploy Vue 3, Hummingbird, and OpenUI documentation to GitHub Pages on push to main
-# and manual dispatch, via dan-petty/github-workflows.
+# Publish the static front page of site/ on GitHub Pages on push to main and manual dispatch, via
+# dan-petty/github-workflows. The paths and site-path are a temporary edit of a file of the
+# template: keep them at a `copier update` until the template asks for the folder
+# (dan-petty/github-workflows#319).
 on:
   push:
     branches:
       - main
     paths:
-      - "README.md"
-      - "ARCHITECTURE.md"
-      - "CONTRIBUTING.md"
-      - "SECURITY.md"
-      - "CHANGELOG.md"
-      - "docs/**"
+      - "site/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -34,6 +31,6 @@ jobs:
       id-token: write # Authenticate the Pages deployment via OIDC.
     with:
       deploy: true
-      project-review-url: ${{ vars.PROJECT_REVIEW_URL }}
+      site-path: site
       runs-on: ${{ vars.RUNNER }}
       container: ${{ vars.RUNNER == '' }}
