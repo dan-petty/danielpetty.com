@@ -1,11 +1,11 @@
 name: CI Quality Gate
 
-# Each run does the checks of the K8s manifests, the service, the Compose file and the gallery page.
-# A pull request also builds and scans the image with a token that cannot push. A push to main
-# publishes the image when the service or this workflow changed. A manual run on main publishes the
-# image, and on a different branch it gets the token of a pull request. Each publish pushes the tag
-# sha-<short>, and one promote job at a time sets the tag main to the newest service commit of main.
-# The job CI gate gives one result for the workflow.
+# Each run does the checks of the workflows, the K8s manifests, the service, the Compose file and
+# the gallery page. A pull request also builds and scans the image with a token that cannot push. A
+# push to main publishes the image when the service or this workflow changed. A manual run on main
+# publishes the image, and on a different branch it gets the token of a pull request. Each publish
+# pushes the tag sha-<short>, and one promote job at a time sets the tag main to the newest service
+# commit of main. The job CI gate gives one result for the workflow.
 on:
   push:
     branches: [main]
@@ -27,10 +27,10 @@ env:
   IMAGE: ghcr.io/dan-petty/danielpetty.com/event-stream
 
 jobs:
-  # This job, validate-docker-compose and test-gallery-page also run on a push to main. A pull
-  # request run checks its head merged into the main of that time, and main can move before the
-  # merge. The push run checks the merged commit, so it shows a break that two merged pull requests
-  # make together.
+  # This job, lint-workflows, validate-docker-compose and test-gallery-page also run on a push to
+  # main. A pull request run checks its head merged into the main of that time, and main can move
+  # before the merge. The push run checks the merged commit, so it shows a break that two merged
+  # pull requests make together.
   validate-k8s:
     name: Validate K8s
     permissions:
@@ -49,6 +49,14 @@ jobs:
         scripts/test-alerts.sh 2
         k8s-policy 4
       trivy-ignorefile: .trivyignore.yaml
+
+  # actionlint, shellcheck and zizmor, at the versions of the pinned release of
+  # dan-petty/github-workflows, and the newest validator of the Renovate config.
+  lint-workflows:
+    name: Workflows
+    permissions:
+      contents: read
+    uses: dan-petty/github-workflows/.github/workflows/lint.yml@ce845a2caaadca32c8151f0558f21079288b8d1d # v0.26.0
 
   test-event-stream:
     name: Test & Lint Event Stream Service
@@ -379,6 +387,7 @@ jobs:
     if: always()
     needs:
       - validate-k8s
+      - lint-workflows
       - test-event-stream
       - validate-docker-compose
       - test-gallery-page
