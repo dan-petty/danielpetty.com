@@ -1,6 +1,6 @@
 name: CI Quality Gate
 
-# Each run does the checks of the K8s manifests, the service, the Compose file and the gallery page.
+# Each run does the checks of the K8s manifests, the service, the Compose file and the page scripts.
 # A pull request also builds and scans the image with a token that cannot push. A push to main
 # publishes the image when the service or this workflow changed. A manual run on main publishes the
 # image, and on a different branch it gets the token of a pull request. Each publish pushes the tag
@@ -104,7 +104,7 @@ jobs:
         run: make test-gallery-tiler
 
   test-gallery-page:
-    name: Test Gallery Page Logic
+    name: Test Page Scripts
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -114,7 +114,7 @@ jobs:
           persist-credentials: false
 
       - name: Run Node Tests
-        run: make test-gallery-page
+        run: make test-gallery-page test-front-page
 
   # A run that cannot publish builds and scans the image: a pull request, and a manual run on a
   # branch other than main. Its token can only read, so it cannot push.

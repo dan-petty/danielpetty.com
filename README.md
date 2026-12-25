@@ -11,7 +11,7 @@ This repository holds the front page of Daniel Petty and a personal containerize
 
 ## Overview & Capabilities
 
-The front page is static and needs no server of this repository (the section "Front Page"). The server has two parts:
+The front page is static and is complete with no server of this repository (the section "Front Page"). Only its list of recent work comes from the event stream. The server has two parts:
 
 1. **Personal Event Stream (`event-stream`)**:
    - **Activity Harvester**: Continuously tracks and indexes public internet activity, including GitHub pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`), and releases (`ReleaseEvent`) (`dan-petty`), blog/article RSS feeds, and micro-notes.
@@ -572,7 +572,7 @@ Three monthly CronJobs in the namespaces of their sources prove that each backup
 
 ## Front Page
 
-The folder `site/` holds the front page: plain HTML, CSS and SVG, with no script and no build step. The workflow `.github/workflows/pages.yml` publishes the folder at each push to `main` that changes it.
+The folder `site/` holds the front page: plain HTML, CSS and SVG, with one small script and no build step. The workflow `.github/workflows/pages.yml` publishes the folder at each push to `main` that changes it.
 
 | File | Content |
 | :--- | :--- |
@@ -580,6 +580,7 @@ The folder `site/` holds the front page: plain HTML, CSS and SVG, with no script
 | `404.html` | The page for an address that does not exist |
 | `assets/design/` | The design base with its font files. Do not edit it. |
 | `assets/site.css` | The styles that the design base does not give |
+| `assets/live.js` | The script that fills the list of recent work |
 | `og-image.png` | The preview image of a link to the page, 1200x630 |
 | `favicon.svg`, `robots.txt`, `sitemap.xml` | The tab icon and the files for search engines |
 
@@ -592,7 +593,9 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 - **Facts**: [resume.yaml](https://github.com/dan-petty/resume/blob/main/resume.yaml) is the source of each job title, date and certification. When it changes, change the page also. The page does not name the present client.
 - **Addresses**: Each link to a file of the site is relative, so the page works on the address of GitHub Pages and on the domain. The canonical link, the preview tags and the sitemap name `https://danielpetty.com/`.
 - **404 page**: GitHub Pages also shows it for an address with two or more levels, such as `/a/b`. Its relative links then find no style sheet, so the visitor sees plain text and the link to the domain.
-- **Policy**: Each page has a Content-Security-Policy that permits only files of its own origin. The page has no script, no cookie and no tracking.
+- **Policy**: Each page has a Content-Security-Policy that permits only files of its own origin. The policy of `index.html` also permits one connection, to `https://api.danielpetty.com`. The page has no cookie and no tracking.
+- **Recent work**: `assets/live.js` reads `https://api.danielpetty.com/feed.json` one time for each page load, with a time limit of 6 s. It shows the newest merged pull request or release of at most 6 repositories, with the date only. The type of an event comes from the tags of the item. Each text goes into the page as text, and only a link to `https://github.com/` gives a row.
+- **When the feed does not answer**: The HTML holds a static sentence with a link to GitHub. The script replaces it only when the feed gives one valid row or more. If not, the sentence stays and an Info mark says that the live list is not available. The console of the browser shows the cause.
 - **Design base**: `devops design export` of devops-cli writes the folder. The second command finds a file that differs from the installed version:
 
   ```bash
@@ -603,7 +606,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 - **Copies of color values**: `favicon.svg` and the `theme-color` tags cannot read CSS variables, so they hold copies of `--color-accent` and `--color-bg`. When these tokens change, change the copies.
 - **Preview image**: The image is a picture in the dark theme, with the styles and the line art of the page. When the picture changes, give the file a new name, because other sites keep the old picture.
 
-`make test` checks the links, the policy, the preview tags and the styles of the two pages (`services/event-stream/tests/test_front_page.py`).
+`make test` checks the links, the policy, the preview tags and the styles of the two pages (`services/event-stream/tests/test_front_page.py`). `make test-front-page` runs the script with good data and with each failure (`services/event-stream/tests/live.test.mjs`). It needs Node.
 
 ## Design Base of the Pages
 
@@ -653,6 +656,7 @@ version.
 | View logs for a single service | `docker compose logs -f event-stream` |
 | Restart all services | `make restart` |
 | Run the tests of the event stream and the front page | `make test` |
+| Run the tests of the script of the front page | `make test-front-page` |
 | Run code linter | `make lint` |
 | Check the render of `k8s/` against the Rego policies of `policy/` | `make k8s-policy` |
 | Stop all containers | `make down` |
@@ -665,7 +669,7 @@ The workflow `CI Quality Gate` (`.github/workflows/ci.yml`) runs for each pull r
 
 The K8s checks include `scripts/test-alerts.sh` and `make k8s-policy`. `make k8s-policy` unit-tests the Rego policies of `policy/` with `conftest verify`, and then checks `kustomize build k8s` as one input with `conftest test --combine`.
 
-A push to `main` runs the K8s, Docker Compose and gallery page checks on the merged commit. A branch that is behind `main` can merge, so two pull requests can break `main` together, and the push run shows such a break. Argo CD synchronizes `k8s/` from `main` and does not wait for that run.
+A push to `main` runs the K8s, Docker Compose and page script checks on the merged commit. A branch that is behind `main` can merge, so two pull requests can break `main` together, and the push run shows such a break. Argo CD synchronizes `k8s/` from `main` and does not wait for that run.
 
 ---
 
