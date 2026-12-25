@@ -116,8 +116,8 @@ The label `source` is `github` for the GitHub events. For each feed in `BLOG_RSS
 # Run tests. The browser tests skip when Chromium is not installed
 uv run pytest
 
-# Install Chromium for the browser tests
-uv run playwright install chromium
+# Install Chromium and its system libraries for the browser tests
+uv run playwright install --with-deps chromium
 
 # Run linting
 uv run ruff check .

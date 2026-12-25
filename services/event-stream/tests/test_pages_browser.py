@@ -16,6 +16,7 @@ import pytest
 from anyio.from_thread import start_blocking_portal
 from fastapi.testclient import TestClient
 from playwright.sync_api import Browser, BrowserContext, Error, Page, Route
+from playwright.sync_api import TimeoutError as BrowserTimeout
 from test_design_base import GALLERY, REPO
 
 from src.models import ActivityItem
@@ -26,6 +27,8 @@ GALLERY_URL = "https://photos.example.com/gallery/"
 WIDTHS = (400, 1280)
 THEMES = ("light", "dark")
 MIN_CONTRAST = 4.5
+# The time in which a page shows its data. A page with a broken script never does.
+LOAD_LIMIT_MS = 10_000
 # One word that is wider than a phone and has no place for a line break.
 LONG_WORD = "0123456789abcdef" * 8
 
@@ -79,7 +82,8 @@ ZOOM_SCRIPT = "globalThis.OpenSeadragon = () => ({ addHandler() {}, destroy() {}
 # Give each different pair of a text color and a ground of the page, with one element that has it.
 # A canvas paints each layer over the layer below, so it reads each color form and each alpha. Each
 # color of a gradient is a ground also, such as a band of a screen panel. The feed holes at the edge
-# of a panel are no ground, because no text is there.
+# of a panel are no ground, because no text is there. The opacity of an element fades its text and
+# its ground into the color below it, so each ground has a function that gives the color in view.
 TEXT_PAIRS = r"""() => {
   const context = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
   const paint = (ground, color, alpha = 1) => {
@@ -100,22 +104,24 @@ TEXT_PAIRS = r"""() => {
     if (text === '' || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
       continue;
     }
-    let grounds = ['rgb(255, 255, 255)'];
-    let alpha = 1;
+    let grounds = [['rgb(255, 255, 255)', (color) => color]];
     const layers = [];
     for (let node = element; node !== null; node = node.parentElement) {
       layers.unshift(getComputedStyle(node));
     }
     for (const { backgroundColor, backgroundImage, opacity } of layers) {
       const stops = backgroundImage.match(/\b(?:rgba?|color|(?:ok)?(?:lab|lch))\([^()]*\)/g) ?? [];
-      const plain = grounds.map((ground) => paint(ground, backgroundColor));
-      const onStops = plain.flatMap((ground) =>
-        stops.map((stop) => paint(ground, stop)).filter((color) => color !== paint(ground, hole)));
-      grounds = [...new Set([...plain, ...onStops])];
-      alpha *= Number(opacity);
+      grounds = grounds.flatMap(([below, inView]) => {
+        const plain = paint(below, backgroundColor);
+        const onStops = stops.map((stop) => paint(plain, stop))
+          .filter((color) => color !== paint(plain, hole));
+        const faded = (color) => inView(paint(below, color, Number(opacity)));
+        return [...new Set([plain, ...onStops])].map((ground) => [ground, faded]);
+      });
     }
-    for (const ground of grounds) {
-      const color = paint(ground, layers.at(-1).color, alpha);
+    for (const [behind, inView] of grounds) {
+      const color = inView(paint(behind, layers.at(-1).color));
+      const ground = inView(behind);
       const name = [element.localName, ...element.classList].join('.');
       pairs.set(`${color} ${ground}`, [`${name} "${text.slice(0, 30)}"`, color, ground]);
     }
@@ -220,7 +226,8 @@ def browser(
         missing = "Executable doesn't exist" in error.message
         if pytestconfig.getoption("--browser-channel") or not missing:
             raise
-        pytest.skip("Chromium is not installed: run `uv run playwright install chromium`")
+        command = "uv run playwright install --with-deps chromium"
+        pytest.skip(f"Chromium is not installed: run `{command}`")
     yield browser
     browser.close()
 
@@ -306,7 +313,11 @@ def open_view(
         )
         address, ready = VIEWS[name]
         view.page.goto(address)
-        view.page.locator(ready).first.wait_for()
+        try:
+            view.page.locator(ready).first.wait_for(timeout=LOAD_LIMIT_MS)
+        except BrowserTimeout:
+            view.add(f"{ready} does not show")
+            pytest.fail("\n".join(view.faults))
         view.page.evaluate("() => document.fonts.ready.then(() => null)")
         return view
 
@@ -353,8 +364,12 @@ def test_sideways_check_finds_a_wide_element(open_view: Callable[..., View]) -> 
             "color: #000000; background: #ffffff; opacity: 0.5",
             "rgb(127, 127, 127) on rgb(255, 255, 255), 4.00:1",
         ),
+        (
+            "color: #ffffff; background: #000000; opacity: 0.5",
+            "rgb(255, 255, 255) on rgb(127, 127, 127), 4.00:1",
+        ),
     ],
-    ids=["grey", "limit", "gradient", "feed-hole", "opacity"],
+    ids=["grey", "limit", "gradient", "feed-hole", "opacity", "opacity-of-ground"],
 )
 def test_contrast_check_finds_a_low_text_pair(
     open_view: Callable[..., View], style: str, fault: str | None
@@ -392,3 +407,18 @@ def test_a_request_with_no_answer_is_a_fault(open_view: Callable[..., View]) -> 
         view.page.evaluate("(address) => { new Image().src = address; }", address)
 
     assert view.faults[0] == f"gallery at 400 px in the light theme: no answer for {address}"
+
+
+def test_an_error_that_stops_a_page_is_a_fault(
+    open_view: Callable[..., View], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A page that does not show its data fails with each error of the page, after a short wait."""
+    monkeypatch.setitem(globals(), "ZOOM_SCRIPT", "throw new Error('broken on purpose');")
+    monkeypatch.setitem(globals(), "LOAD_LIMIT_MS", 500)
+    monkeypatch.setitem(VIEWS, "gallery", (GALLERY_URL, "#none"))
+
+    with pytest.raises(pytest.fail.Exception) as failure:
+        open_view("gallery")
+
+    place = "gallery at 400 px in the light theme"
+    assert failure.value.msg == f"{place}: page error broken on purpose\n{place}: #none does not show"

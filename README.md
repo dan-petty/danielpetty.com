@@ -649,9 +649,9 @@ A test fails on:
 - a control that shows no change when it gets the keyboard focus
 - an error of the page, or a request that no fixture answers
 
-`make test` skips these tests when Chromium is not installed. To install it, run
-`uv run --directory services/event-stream playwright install chromium`. CI uses the Google Chrome of the
-runner image, and a missing Chrome fails the job there.
+`make test` skips these tests when Chromium is not installed. To install it with the system libraries that it needs,
+run `uv run --directory services/event-stream playwright install --with-deps chromium` as a user that can
+use `sudo`. CI uses the Google Chrome of the runner image, and a missing Chrome fails the job there.
 
 Each `/static` address in a template of the event stream has the query `?v=<version>`, with one version for all
 addresses. The service computes the version from the relative path and content of each file under

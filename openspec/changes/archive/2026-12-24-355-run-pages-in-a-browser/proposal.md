@@ -20,7 +20,7 @@ None. The change has no spec delta.
 
 ## Impact
 
-- The test needs 35 to 45 seconds on a development host for 34 cases. The job has a limit of 10 minutes.
+- The test needs 35 to 45 seconds on a development host for 36 cases. The job has a limit of 10 minutes.
 - The image does not change: its build installs no extra.
 - The path filter of the publish job names `services/event-stream/` and the workflow file, so the merge of this change publishes one new build of the event stream image.
 
@@ -28,7 +28,7 @@ None. The change has no spec delta.
 
 - The list of software of the runner image `ubuntu-26.04` (actions/runner-images, `images/ubuntu/Ubuntu2604-Readme.md`, version 20261214.36.1) names Google Chrome 159.0.8154.58. The CI of dan-petty/devops-cli starts the same browser with the Playwright channel `chrome`.
 - `uv sync --locked` installs `pytest-playwright` 0.10.0 and `playwright` 1.66.1 on Python 3.15.3, and `pytest --help` then lists `--browser` and `--browser-channel`.
-- The 34 cases pass in a network namespace with no connection (`unshare -rn`), so the test needs no network.
+- The 36 cases pass in a network namespace with no connection (`unshare -rn`), so the test needs no network.
 - Without the order of `conftest.py`, 78 tests of the service fail or stop with an error after the browser tests. Playwright keeps its event loop open in the thread of pytest until the session ends, and `pytest-asyncio` cannot start another loop there.
 
 ## Existing Tool Considered

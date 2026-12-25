@@ -7,7 +7,7 @@ Kind: test-only edits. Changes: `services/event-stream/tests/test_pages_browser.
 - [x] 1.1 Add `pytest-playwright` to the extra `dev` and to the lock file.
   - Verification: `$ uv run --directory services/event-stream --locked pytest --help | grep -c -e '--browser='` prints `1`
 - [x] 1.2 Add the test of each page and the test of each check.
-  - Verification: `$ uv run --directory services/event-stream --locked pytest tests/test_pages_browser.py` shows 34 passed tests on a host with Chromium
+  - Verification: `$ uv run --directory services/event-stream --locked pytest tests/test_pages_browser.py` shows 36 passed tests on a host with Chromium
 - [x] 1.3 Confirm that the test finds a page that is broken. Set `min-width: 90rem` on `.activity-content` in `src/static/style.css`, then `--color-fg-muted: #72726c` in `src/static/design/tokens-light.css`, then `outline: none` for `:focus-visible` in the style sheets of the gallery. Run the test after each edit and undo the edit.
   - Verification: `$ uv run --directory services/event-stream --locked pytest tests/test_pages_browser.py -k test_page_is_readable` fails after each edit, and names the page, the width, the theme and the element
 - [x] 1.4 Run the browser tests after the tests of the service.
@@ -27,7 +27,7 @@ Kind: workflow. Changes: `.github/workflows/ci.yml`.
 Kind: documents. Changes: `README.md`, `services/event-stream/README.md`.
 
 - [x] 3.1 Describe the test and the install of Chromium for a local run.
-  - Verification: `$ grep -c -F 'playwright install chromium' README.md services/event-stream/README.md` prints `1` for each file
+  - Verification: `$ grep -c -F 'playwright install --with-deps chromium' README.md services/event-stream/README.md` prints `1` for each file
 
 ## Workflow follow-up
 
