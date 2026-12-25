@@ -10,6 +10,10 @@
 # Cluster reads the ObjectStore only through `externalClusters`, so it archives no WAL and writes
 # nothing to the ObjectStore of its source.
 #
+# The scratch Cluster reads the backup through its own ObjectStore `pixelfed-db-store-restore`, with
+# the read-only key of Secret `object-store-restore` (#368). So neither the test nor its scratch Cluster
+# can delete or change a backup. `make k8s-policy` fails for a template that names another store.
+#
 # The scratch Cluster is in the namespace of the source, because the ObjectStore reads the Secret of
 # its own namespace. It has one instance, the class `local-path` (its volume goes with its claim), the
 # superuser Secret that the operator writes (the program reads no password), and the image of the
@@ -34,6 +38,40 @@ metadata:
   labels:
     app.kubernetes.io/part-of: pixelfed
 automountServiceAccountToken: false
+---
+# The backup of `pixelfed-db`, as the scratch Cluster reads it: the path of ObjectStore
+# `pixelfed-db-store` (k8s/pixelfed/backup.yaml) with the read-only key, which the admin side makes
+# (dan-petty/homelab). No Cluster archives to this store, so it sets no retention and no compression.
+# The resources are those that dan-petty/homelab sets for the sidecar of the source. With none, the
+# LimitRange of the namespace gives a CPU limit of 500m.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: pixelfed-db-store-restore
+  namespace: danielpetty-com-pixelfed
+  labels:
+    app.kubernetes.io/name: pixelfed-db-restore
+    app.kubernetes.io/component: restore-test
+    app.kubernetes.io/part-of: pixelfed
+spec:
+  configuration:
+    destinationPath: s3://backups-danielpetty-com-pixelfed/cnpg/pixelfed-db
+    endpointURL: http://seaweedfs-s3.object-store.svc.cluster.local:8333
+    s3Credentials:
+      accessKeyId:
+        name: object-store-restore
+        key: accessKey
+      secretAccessKey:
+        name: object-store-restore
+        key: secretKey
+  instanceSidecarConfiguration:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: "2"
+        memory: 256Mi
 ---
 apiVersion: batch/v1
 kind: CronJob

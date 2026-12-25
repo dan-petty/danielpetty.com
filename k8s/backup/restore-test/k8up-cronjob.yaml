@@ -10,16 +10,22 @@
 # The pod. The init container `wait-for-object-store` waits for the S3 port, as each K8up pod does
 # (backup.yaml). The init container `copy-restic` copies the static restic binary of the K8up image
 # into a shared emptyDir, and the container `restore-test` runs the Python program with it: the K8up
-# image has no Python, and the Python image has no restic. The pod reads the repository with the
-# two Secrets of the Schedule. restic runs only `snapshots`, `restore --verify` and `ls`, so the test
-# writes no snapshot and no claim. The scratch folder is an emptyDir with a size limit, which the
-# kubelet enforces, and a request of the same size of ephemeral storage, so that the scheduler picks
-# a node with room.
+# image has no Python, and the Python image has no restic. restic runs only `snapshots`,
+# `restore --verify` and `ls`, so the test writes no snapshot and no claim. The scratch folder is an
+# emptyDir with a size limit, which the kubelet enforces, and a request of the same size of ephemeral
+# storage, so that the scheduler picks a node with room.
 #
-# The times are UTC: the day 1 of the month at 06:30 for Pixelfed and the day 6 at 06:30 for the event
-# store, after the backup of 03:00 and the check of Sunday at 06:00 (backup.yaml). `--retry-lock 15m`
-# of the program covers a prune that runs late. A run is at most 31 days after the last one, and the
-# alert fires after 35 days.
+# The key. The pod reads the repository with the restic password of the Schedule and with Secret
+# `object-store-restore`, whose key can only list and get the objects of the bucket of the namespace
+# (#368). Secret `object-store-backup` of the Schedule can delete each snapshot, so no test reads it.
+# The admin side makes both Secrets (the S3 identities are in dan-petty/homelab). The key can write
+# no lock, so restic runs with `--no-lock`.
+#
+# The times are UTC: the day 1 of the month at 20:30 for Pixelfed and the day 6 at 20:30 for the event
+# store. A prune can delete a pack that a test with no lock still reads, so the test stays out of its
+# time: 20:30 is 15.5 h after the start of the prune (05:00, backup.yaml), and a start that is 7 h
+# late (`startingDeadlineSeconds`) with the longest run of 1 h ends at 04:30. `make k8s-policy` checks
+# this. A run is at most 31 days after the last one, and the alert fires after 35 days.
 ---
 # The snapshot is the claim `pixelfed-storage`, which K8up reads at /data/pixelfed-storage. The
 # known record is the OAuth key of Pixelfed: it must restore and must not be empty. The scratch size
@@ -39,10 +45,10 @@ metadata:
       The container runs to the end and serves no traffic, and the deadline of the Job ends a hung run.
     ignore-check.kube-linter.io/no-readiness-probe: The container serves no traffic.
 spec:
-  schedule: "30 6 1 * *"
+  schedule: "30 20 1 * *"
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid
-  startingDeadlineSeconds: 86400
+  startingDeadlineSeconds: 25200
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
@@ -140,12 +146,12 @@ spec:
                 - name: AWS_ACCESS_KEY_ID
                   valueFrom:
                     secretKeyRef:
-                      name: object-store-backup
+                      name: object-store-restore
                       key: accessKey
                 - name: AWS_SECRET_ACCESS_KEY
                   valueFrom:
                     secretKeyRef:
-                      name: object-store-backup
+                      name: object-store-restore
                       key: secretKey
                 - name: RESTIC
                   value: /tools/restic
@@ -243,10 +249,10 @@ metadata:
       The container runs to the end and serves no traffic, and the deadline of the Job ends a hung run.
     ignore-check.kube-linter.io/no-readiness-probe: The container serves no traffic.
 spec:
-  schedule: "30 6 6 * *"
+  schedule: "30 20 6 * *"
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid
-  startingDeadlineSeconds: 86400
+  startingDeadlineSeconds: 25200
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
@@ -344,12 +350,12 @@ spec:
                 - name: AWS_ACCESS_KEY_ID
                   valueFrom:
                     secretKeyRef:
-                      name: object-store-backup
+                      name: object-store-restore
                       key: accessKey
                 - name: AWS_SECRET_ACCESS_KEY
                   valueFrom:
                     secretKeyRef:
-                      name: object-store-backup
+                      name: object-store-restore
                       key: secretKey
                 - name: RESTIC
                   value: /tools/restic
