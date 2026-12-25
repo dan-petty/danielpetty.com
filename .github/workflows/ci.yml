@@ -80,8 +80,10 @@ jobs:
       - name: Run Ruff Linter
         run: uv run --locked ruff check .
 
+      # The browser tests run in the Google Chrome of the runner image, so the job downloads no
+      # browser. With this option, a missing Chrome fails the tests and does not skip them.
       - name: Run Pytest Test Suite
-        run: uv run --locked pytest
+        run: uv run --locked pytest --browser-channel chrome
 
   validate-docker-compose:
     name: Validate Docker Compose Config
