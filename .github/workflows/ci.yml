@@ -35,7 +35,7 @@ jobs:
     name: Validate K8s
     permissions:
       contents: read
-    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@4a711a6e2438cf380f1640899d8f38dc419e61aa # v0.24.0
+    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@ce845a2caaadca32c8151f0558f21079288b8d1d # v0.26.0
     with:
       kustomize-roots: |
         k8s
