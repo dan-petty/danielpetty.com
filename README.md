@@ -5,7 +5,7 @@
 
 This repository holds the front page of Daniel Petty and a personal containerized Fediverse server. The server combines a real-time **Personal Event Stream** (aggregating public internet activity and exposing an ActivityPub actor) with a **Pixelfed** photo-sharing instance.
 
-> **Status:** GitHub Pages serves the front page at [dan-petty.github.io/danielpetty.com](https://dan-petty.github.io/danielpetty.com/). The page is made for the address `https://danielpetty.com/`, which works when GitHub Pages and its DNS records are set for it. The server is not public. It runs on a temporary host with federation off. To run it on a workstation, see [Local Development Stack](#local-development-stack).
+> **Status:** GitHub Pages serves the front page at [dan-petty.github.io/danielpetty.com](https://dan-petty.github.io/danielpetty.com/). The page is made for the address `https://danielpetty.com/`, which works when GitHub Pages and its DNS records are set for it. The server is not public, except for the path of the JSON Feed ([Planned Public Addresses](#planned-public-addresses)). It runs on a temporary host with federation off. To run it on a workstation, see [Local Development Stack](#local-development-stack).
 
 ---
 
@@ -63,7 +63,10 @@ The authoritative hosted deployment runs on the k3s cluster at `danielpetty-com.
    and path rules.
 3. **Event Stream Service**: Receives HTTP traffic on port 8000. Traefik rate limit, body limit, and in-flight request
    middlewares protect public routes.
-4. **Metrics**: Prometheus scrapes internal telemetry on private port 9090 from the `monitoring` namespace.
+4. **Public feed**: `https://api.danielpetty.com/feed.json` takes a different way. An isolated Cloudflare tunnel sends it
+   to the Gateway `public` of agentgateway, and the HTTPRoute `event-stream-feed` admits only `GET /feed.json`.
+   `policy/public_route.rego` refuses a public route with another host or rule, and a second AgentgatewayPolicy beside it.
+5. **Metrics**: Prometheus scrapes internal telemetry on private port 9090 from the `monitoring` namespace.
 
 ### GitOps & Delivery
 - **Argo CD**: Application `danielpetty-com` synchronizes declarative manifests from path `k8s` on `main`.
@@ -698,7 +701,9 @@ These parts of the server are not public:
 
 - **Photo Feed**: planned at `https://pixelfed.danielpetty.com`, with the Pixelfed account `@dan@pixelfed.danielpetty.com` to follow.
 - **ActivityPub Actor**: the actor has the name `@dan@danielpetty.com`, but no server answers for it. It is read-only, so you cannot follow it.
-- **JSON Feed** (`/feed.json`), **NodeInfo 2.0** (`/nodeinfo/2.0`) and **Live Event Stream** (`/api/stream/events`): only the private host of the event stream serves them.
+- **NodeInfo 2.0** (`/nodeinfo/2.0`) and **Live Event Stream** (`/api/stream/events`): only the private host of the event stream serves them.
+
+The JSON Feed is the only part of the event stream with a public route: `https://api.danielpetty.com/feed.json`. The environment opens it: it permits the host for the namespace, sends the path through its public tunnel and holds the DNS record. No answer at that address means that one of the three is absent.
 
 ---
 

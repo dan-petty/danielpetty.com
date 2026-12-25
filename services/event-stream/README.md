@@ -17,7 +17,7 @@ The service computes the version of the static files from the relative path and 
 
 ## Public feed
 
-`/feed.json` is made for anonymous readers. The timeline page does not use it: the page reads `/api/activities` and `/api/stream/events`, which keep each item.
+`/feed.json` is made for anonymous readers. It is the only path with a public route ([k8s/event-stream/route.yaml](../../k8s/event-stream/route.yaml)). The timeline page does not use it: the page reads `/api/activities` and `/api/stream/events`, which keep each item.
 
 | Rule | Value |
 | --- | --- |
