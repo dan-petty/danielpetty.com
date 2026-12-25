@@ -43,13 +43,16 @@ def _load(name: str, filename: str) -> Any:
 
 # The fake restic is a Python script. FAKE_RESTIC names a folder with `snapshots.json`, one tree
 # for each snapshot in `trees/<id>/`, and one listing for each snapshot in `listings/<id>.json`.
-# Each call is appended to `calls.log`.
+# Each call is appended to `calls.log`. The key of a restore test can write no lock, so a call with no
+# `--no-lock` fails as the real restic does with that key.
 FAKE_RESTIC = """#!/usr/bin/env python3
 import json, os, shutil, sys
 base = os.environ["FAKE_RESTIC"]
 with open(os.path.join(base, "calls.log"), "a") as log:
     log.write(" ".join(sys.argv[1:]) + "\\n")
 command = sys.argv[1]
+if "--no-lock" not in sys.argv:
+    sys.exit("unable to create lock in backend: client.PutObject: Access Denied.")
 if command == "snapshots":
     with open(os.path.join(base, "snapshots.json")) as handle:
         sys.stdout.write(handle.read())
@@ -185,7 +188,14 @@ class VolumeTests(unittest.TestCase):
         self.assertEqual(commands, {"snapshots", "restore", "ls"})
         restore = next(line for line in self.repo.calls() if line.startswith("restore"))
         self.assertIn("--verify", restore)
-        self.assertIn("--retry-lock", restore)
+
+    def test_each_restic_command_writes_no_lock(self) -> None:
+        self.repo.add("aaaa1111", ["/data/claim"], {"/data/claim/a.txt": b"one"})
+        code, output = self.run_program()
+        self.assertEqual(code, 0, output)
+        for call in self.repo.calls():
+            self.assertIn("--no-lock", call.split())
+            self.assertNotIn("--retry-lock", call.split())
 
     def test_the_time_of_a_snapshot_is_read_with_nanoseconds_and_with_an_offset(self) -> None:
         read = self.volume._snapshot_time

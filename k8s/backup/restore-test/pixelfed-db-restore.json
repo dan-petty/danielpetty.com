@@ -45,7 +45,7 @@
         "plugin": {
           "name": "barman-cloud.cloudnative-pg.io",
           "parameters": {
-            "barmanObjectName": "pixelfed-db-store",
+            "barmanObjectName": "pixelfed-db-store-restore",
             "serverName": "pixelfed-db"
           }
         }

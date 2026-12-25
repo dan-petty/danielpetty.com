@@ -8,15 +8,16 @@ snapshot, reads the largest file, and checks the known records of the source. It
 check fails, so the Job fails, and Kubernetes then keeps the last successful time of the CronJob.
 
 The program runs only the restic commands `snapshots`, `restore` and `ls`. It never runs `backup`,
-`forget`, `prune` or `unlock`, so it changes no snapshot of the repository. Python standard
-library only.
+`forget`, `prune` or `unlock`, so it changes no snapshot of the repository. Each command has
+`--no-lock`, because the key of the test can only read the bucket, and restic stops when it cannot
+write its lock. A prune does not wait for a test with no lock, so the time of the CronJob keeps the
+test and the prune apart. Python standard library only.
 
 Settings (environment variables):
   RESTIC                  restic binary (default /tools/restic)
   SCRATCH                 scratch folder (default /scratch); holds the restic cache and the
                           restored tree of one snapshot at a time
   MAX_SNAPSHOT_AGE_DAYS   a group of snapshots whose newest snapshot is older is skipped (default 8)
-  RETRY_LOCK              how long restic waits for a lock of the repository (default 15m)
   KNOWN_RECORDS           a JSON list of records that must be readable in a restored snapshot:
     {"kind": "file", "path": "/a/b"}                     a file that is not empty
     {"kind": "sqlite", "path": "/x.db", "sql": "..."}    an SQLite database whose integrity check
@@ -59,7 +60,7 @@ def say(message: str) -> None:
 
 
 def _restic_command(settings: Mapping[str, str], *args: str) -> list[str]:
-    return [settings["RESTIC"], *args, "--retry-lock", settings["RETRY_LOCK"]]
+    return [settings["RESTIC"], *args, "--no-lock"]
 
 
 def _run_restic(settings: Mapping[str, str], env: Mapping[str, str], *args: str) -> None:
@@ -314,7 +315,6 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
         "RESTIC": env.get("RESTIC", "/tools/restic"),
         "SCRATCH": env.get("SCRATCH", "/scratch"),
         "MAX_SNAPSHOT_AGE_DAYS": env.get("MAX_SNAPSHOT_AGE_DAYS", "8"),
-        "RETRY_LOCK": env.get("RETRY_LOCK", "15m"),
         "KNOWN_RECORDS": env.get("KNOWN_RECORDS", "[]"),
     }
     env.setdefault("RESTIC_CACHE_DIR", str(Path(settings["SCRATCH"]) / "cache"))
