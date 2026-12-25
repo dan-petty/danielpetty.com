@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 
-import httpx
+import httpx2
 import pytest
 
 from src import main
@@ -41,21 +41,21 @@ async def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ActivityStor
 
 
 @pytest.fixture
-async def client(store: ActivityStore) -> AsyncGenerator[httpx.AsyncClient]:
+async def client(store: ActivityStore) -> AsyncGenerator[httpx2.AsyncClient]:
     """Serve the app on the temporary store, with no lifespan and no harvester."""
-    transport = httpx.ASGITransport(app=main.app)
-    async with httpx.AsyncClient(transport=transport, base_url="https://example.com") as http:
+    transport = httpx2.ASGITransport(app=main.app)
+    async with httpx2.AsyncClient(transport=transport, base_url="https://example.com") as http:
         yield http
 
 
-async def _feed_ids(client: httpx.AsyncClient) -> list[str]:
+async def _feed_ids(client: httpx2.AsyncClient) -> list[str]:
     """Return the ids of the feed items, in the order of the feed."""
     response = await client.get("/feed.json")
     assert response.status_code == 200
     return [item["id"] for item in response.json()["items"]]
 
 
-async def test_feed_is_an_allow_list(client: httpx.AsyncClient, store: ActivityStore) -> None:
+async def test_feed_is_an_allow_list(client: httpx2.AsyncClient, store: ActivityStore) -> None:
     """Only merged pull requests and releases of GitHub are in the feed, newest first."""
     allowed = [_item("release", kind="release", hours=3), _item("merged", hours=2)]
     refused = [
@@ -75,7 +75,7 @@ async def test_feed_is_an_allow_list(client: httpx.AsyncClient, store: ActivityS
 
 
 async def test_feed_leaves_out_items_older_than_14_days(
-    client: httpx.AsyncClient, store: ActivityStore
+    client: httpx2.AsyncClient, store: ActivityStore
 ) -> None:
     """An item leaves the feed 14 days after its date, so an old repository name does too."""
     await store.save_activity(_item("inside", days=13, hours=23))
@@ -85,7 +85,7 @@ async def test_feed_leaves_out_items_older_than_14_days(
 
 
 async def test_refused_items_do_not_use_the_limit(
-    client: httpx.AsyncClient, store: ActivityStore
+    client: httpx2.AsyncClient, store: ActivityStore
 ) -> None:
     """The filter applies before the limit of 50, so newer pushes do not hide the work."""
     for number in range(60):
@@ -96,7 +96,7 @@ async def test_refused_items_do_not_use_the_limit(
 
 
 async def test_item_shows_only_the_public_fields(
-    client: httpx.AsyncClient, store: ActivityStore
+    client: httpx2.AsyncClient, store: ActivityStore
 ) -> None:
     """An item has no release text and no time of day. Its tags name the repository and the type."""
     item = _item("release", kind="release", days=2)
@@ -140,8 +140,8 @@ async def test_feed_does_not_name_app_domain_when_the_addresses_are_set(
     )
     await module.store.initialize()
     await module.store.save_activity(_item("merged"))
-    transport = httpx.ASGITransport(app=module.app)
-    async with httpx.AsyncClient(transport=transport, base_url="https://example.com") as http:
+    transport = httpx2.ASGITransport(app=module.app)
+    async with httpx2.AsyncClient(transport=transport, base_url="https://example.com") as http:
         response = await http.get("/feed.json")
 
     feed = response.json()
@@ -151,7 +151,7 @@ async def test_feed_does_not_name_app_domain_when_the_addresses_are_set(
     assert "private.example.org" not in response.text + str(response.headers)
 
 
-async def test_feed_sends_the_cache_and_cors_headers(client: httpx.AsyncClient) -> None:
+async def test_feed_sends_the_cache_and_cors_headers(client: httpx2.AsyncClient) -> None:
     """A page on another origin can read the feed, and a cache can keep it for 5 minutes."""
     response = await client.get("/feed.json", headers={"Origin": "https://example.org"})
 
@@ -163,7 +163,7 @@ async def test_feed_sends_the_cache_and_cors_headers(client: httpx.AsyncClient) 
     "path",
     ["/", "/api/activities", "/users/dan", "/users/dan/outbox", "/nodeinfo/2.0", "/readyz"],
 )
-async def test_other_routes_send_no_public_headers(client: httpx.AsyncClient, path: str) -> None:
+async def test_other_routes_send_no_public_headers(client: httpx2.AsyncClient, path: str) -> None:
     """Only the feed is open to other origins and to shared caches."""
     response = await client.get(path, headers={"Origin": "https://example.org"})
 
@@ -173,7 +173,7 @@ async def test_other_routes_send_no_public_headers(client: httpx.AsyncClient, pa
 
 
 async def test_private_list_keeps_each_item(
-    client: httpx.AsyncClient, store: ActivityStore
+    client: httpx2.AsyncClient, store: ActivityStore
 ) -> None:
     """The timeline page reads /api/activities, which gives each item with its text and time."""
     items = [

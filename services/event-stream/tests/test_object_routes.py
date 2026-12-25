@@ -3,7 +3,7 @@
 from collections.abc import AsyncGenerator
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 
 from src import main
@@ -38,7 +38,7 @@ NOTE_ITEM = ActivityItem(
 @pytest.fixture
 async def client(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> AsyncGenerator[httpx.AsyncClient]:
+) -> AsyncGenerator[httpx2.AsyncClient]:
     """Serve the app on a temporary store with one GitHub item and one note."""
     store = ActivityStore(str(tmp_path / "events.db"))
     await store.initialize()
@@ -46,13 +46,13 @@ async def client(
     await store.save_activity(NOTE_ITEM)
     monkeypatch.setattr(main, "store", store)
     monkeypatch.setattr(main, "DOMAIN", DOMAIN)
-    transport = httpx.ASGITransport(app=main.app)
-    async with httpx.AsyncClient(transport=transport, base_url=f"https://{DOMAIN}") as http:
+    transport = httpx2.ASGITransport(app=main.app)
+    async with httpx2.AsyncClient(transport=transport, base_url=f"https://{DOMAIN}") as http:
         yield http
 
 
 @pytest.mark.parametrize("item", [GITHUB_ITEM, NOTE_ITEM], ids=["github", "note"])
-async def test_get_object_returns_note(client: httpx.AsyncClient, item: ActivityItem) -> None:
+async def test_get_object_returns_note(client: httpx2.AsyncClient, item: ActivityItem) -> None:
     """GET /objects/<id> returns the Note with that id."""
     response = await client.get(f"/objects/{item.id}")
     assert response.status_code == 200
@@ -65,7 +65,7 @@ async def test_get_object_returns_note(client: httpx.AsyncClient, item: Activity
     assert body["url"] == item.url
 
 
-async def test_get_activity_returns_create(client: httpx.AsyncClient) -> None:
+async def test_get_activity_returns_create(client: httpx2.AsyncClient) -> None:
     """GET /activities/<id> returns the Create activity that wraps the Note."""
     response = await client.get(f"/activities/{GITHUB_ITEM.id}")
     assert response.status_code == 200
@@ -78,7 +78,7 @@ async def test_get_activity_returns_create(client: httpx.AsyncClient) -> None:
     assert body["object"]["id"] == f"https://{DOMAIN}/objects/{GITHUB_ITEM.id}"
 
 
-async def test_get_note_page_returns_html(client: httpx.AsyncClient) -> None:
+async def test_get_note_page_returns_html(client: httpx2.AsyncClient) -> None:
     """GET /notes/<id> returns an HTML page that links to the Note object."""
     response = await client.get(f"/notes/{NOTE_ITEM.id}")
     assert response.status_code == 200
@@ -94,7 +94,7 @@ async def test_get_note_page_returns_html(client: httpx.AsyncClient) -> None:
     assert "<script>" not in page
 
 
-async def test_note_page_shows_script_title_as_text(client: httpx.AsyncClient) -> None:
+async def test_note_page_shows_script_title_as_text(client: httpx2.AsyncClient) -> None:
     """A note title that holds a script tag shows as text, not as markup."""
     note = NOTE_ITEM.model_copy(
         update={"id": "note-script", "source_id": "note-script", "title": "<script>x()</script>"}
@@ -119,13 +119,13 @@ async def test_note_page_shows_script_title_as_text(client: httpx.AsyncClient) -
         f"/notes/{GITHUB_ITEM.id}",
     ],
 )
-async def test_unknown_id_returns_404(client: httpx.AsyncClient, path: str) -> None:
+async def test_unknown_id_returns_404(client: httpx2.AsyncClient, path: str) -> None:
     """An id that the service did not emit at the path returns 404."""
     response = await client.get(path)
     assert response.status_code == 404
 
 
-async def test_every_emitted_own_domain_uri_resolves(client: httpx.AsyncClient) -> None:
+async def test_every_emitted_own_domain_uri_resolves(client: httpx2.AsyncClient) -> None:
     """Each id and url in the outbox under the own domain returns 200."""
     outbox = (await client.get(f"/users/{main.ACTOR}/outbox")).json()
     uris = set()

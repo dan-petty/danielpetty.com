@@ -37,7 +37,7 @@ status:
 	docker compose ps
 
 test:
-	uv run --directory services/event-stream --extra dev pytest
+	uv run --directory services/event-stream pytest
 
 test-alerts:
 	./scripts/test-alerts.sh
@@ -59,7 +59,7 @@ test-gallery-tiler:
 		--entrypoint php pixelfed-app /tiler/tile_test.php
 
 lint:
-	uv run --directory services/event-stream --extra dev ruff check .
+	uv run --directory services/event-stream ruff check .
 
 # With --combine, conftest reads the kustomize build of k8s/ as one input, so a policy sees each
 # object that a reference names. Each policy of policy/ has its own package: without
