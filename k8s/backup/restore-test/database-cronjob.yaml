@@ -40,8 +40,8 @@ metadata:
 automountServiceAccountToken: false
 ---
 # The backup of `pixelfed-db`, as the scratch Cluster reads it: the path of ObjectStore
-# `pixelfed-db-store` (k8s/pixelfed/backup.yaml) with the read-only key, which the admin side makes
-# (dan-petty/homelab). No Cluster archives to this store, so it sets no retention and no compression.
+# `pixelfed-db-store` (k8s/pixelfed/backup.yaml) with the read-only key of secrets.yaml. No Cluster
+# archives to this store, so it sets no retention and no compression.
 # The resources are those that dan-petty/homelab sets for the sidecar of the source. With none, the
 # LimitRange of the namespace gives a CPU limit of 500m.
 apiVersion: barmancloud.cnpg.io/v1

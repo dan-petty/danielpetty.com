@@ -54,6 +54,7 @@ volume_test_with(secret, cron) := {
 	"metadata": {"name": "k8up-restore-test", "namespace": "app"},
 	"spec": {
 		"schedule": cron,
+		"timeZone": "Etc/UTC",
 		"startingDeadlineSeconds": 25200,
 		"jobTemplate": {"spec": {
 			"activeDeadlineSeconds": 3600,
@@ -152,6 +153,11 @@ test_a_scratch_template_that_reads_the_store_of_its_source_fails if {
 	has_message([store, cluster, cron_job("app-db-restore-test"), scratch("app-db-store")], "ObjectStore app/app-db-store with a Secret that is not object-store-restore")
 }
 
+test_a_scratch_template_with_the_backup_key_fails if {
+	inline := template({"name": "barman-cloud.cloudnative-pg.io", "parameters": {"key": "object-store-backup"}})
+	has_message([inline], "scratch Cluster app-db-restore reads Secret object-store-backup")
+}
+
 test_a_scratch_template_with_no_store_in_the_render_fails if {
 	has_message([store, cluster, cron_job("app-db-restore-test"), scratch("app-db-store-restore")], "ObjectStore app/app-db-store-restore, which the render does not hold")
 }
@@ -172,6 +178,15 @@ test_a_volume_test_that_can_reach_the_next_prune_fails if {
 
 test_a_volume_test_with_no_fixed_time_fails if {
 	has_message([schedule, volume_test_with("object-store-restore", "@monthly")], "CronJob app/k8up-restore-test can run at the time of the prune")
+}
+
+test_a_volume_test_in_another_time_zone_fails if {
+	every patch in [
+		{"op": "replace", "path": "/spec/timeZone", "value": "America/New_York"},
+		{"op": "remove", "path": "/spec/timeZone"},
+	] {
+		has_message([schedule, json.patch(volume_test, [patch])], "CronJob app/k8up-restore-test can run at the time of the prune")
+	}
 }
 
 test_a_volume_test_with_no_start_deadline_fails if {

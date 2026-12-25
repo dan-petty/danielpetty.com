@@ -9,8 +9,9 @@ The monthly restore tests read Secret `object-store-backup`, whose S3 policy all
 - The two volume tests read Secret `object-store-restore`, whose key can only list and get the objects of the bucket of its namespace.
 - The database test recovers from the new `ObjectStore` `pixelfed-db-store-restore`, which has the path of `pixelfed-db-store` and the read-only key.
 - restic runs with `--no-lock`, because the key can write no lock. The volume tests start at 20:30 UTC and not at 06:30, and a late start of at most 7 h is allowed, so no test runs at the time of the daily prune.
-- `make k8s-policy` checks the key, the store and the time of the tests.
-- The change fits one pull request of this repository. dan-petty/homelab makes the S3 identities and the Secrets, because the AppProject of the tenant admits no object in namespace `object-store`.
+- `make k8s-policy` checks the key, the store, the time and the time zone of the tests.
+- An `ExternalSecret` in each namespace reads the key from the secret store and writes Secret `object-store-restore`.
+- The change fits one pull request of this repository. dan-petty/homelab#2290 makes the S3 identities and puts each key into the secret store, because the AppProject of the tenant admits no object in namespace `object-store`.
 
 ## Capabilities
 
@@ -21,7 +22,7 @@ The monthly restore tests read Secret `object-store-backup`, whose S3 policy all
 
 ## Impact
 
-`k8s/backup/restore-test/`, `policy/restore_test.rego` and `README.md`. The tests need Secret `object-store-restore` in both namespaces: with no Secret, a volume test pod does not start and its Job ends Failed at its deadline.
+`k8s/backup/restore-test/`, `policy/restore_test.rego` and `README.md`. The two `ExternalSecret` objects need the keys of dan-petty/homelab#2290 in the secret store: with no key, they are not Ready, the Application of the tenant is Degraded, and a volume test pod does not start.
 
 ## Feasibility
 

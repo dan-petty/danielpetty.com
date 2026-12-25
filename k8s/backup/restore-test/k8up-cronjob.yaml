@@ -18,8 +18,8 @@
 # The key. The pod reads the repository with the restic password of the Schedule and with Secret
 # `object-store-restore`, whose key can only list and get the objects of the bucket of the namespace
 # (#368). Secret `object-store-backup` of the Schedule can delete each snapshot, so no test reads it.
-# The admin side makes both Secrets (the S3 identities are in dan-petty/homelab). The key can write
-# no lock, so restic runs with `--no-lock`.
+# secrets.yaml of this folder reads the key from the secret store. The key can write no lock, so
+# restic runs with `--no-lock`.
 #
 # The times are UTC: the day 1 of the month at 20:30 for Pixelfed and the day 6 at 20:30 for the event
 # store. A prune can delete a pack that a test with no lock still reads, so the test stays out of its

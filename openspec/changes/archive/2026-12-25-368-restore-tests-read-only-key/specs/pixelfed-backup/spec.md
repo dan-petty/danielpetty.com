@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: The restore tests read with a read-only key
-Each restore test of the render SHALL read the object store with Secret `object-store-restore` of its namespace and MUST NOT read Secret `object-store-backup`. The key of that Secret has only `s3:GetObject` and `s3:ListBucket` on the bucket of the namespace, and the admin side makes it. The volume test program SHALL run each restic command with `--no-lock`.
+Each restore test of the render SHALL read the object store with Secret `object-store-restore` of its namespace and MUST NOT read Secret `object-store-backup`. The key of that Secret has only `s3:GetObject` and `s3:ListBucket` on the bucket of the namespace. An `ExternalSecret` of the render SHALL write the Secret from the secret store, where the admin side puts the key. The volume test program SHALL run each restic command with `--no-lock`.
 
 #### Scenario: The policy refuses the key of the backups
 - **WHEN** `conftest verify -p policy` runs the unit tests of `policy/restore_test_test.rego`
-- **THEN** a test CronJob with Secret `object-store-backup` and a volume test with no Secret `object-store-restore` get a deny
+- **THEN** a test CronJob with Secret `object-store-backup`, a scratch Cluster template with that Secret and a volume test with no Secret `object-store-restore` get a deny
 
 #### Scenario: A restic command would write a lock
 - **WHEN** `python3 -m unittest discover -s k8s/backup/restore-test -p 'test_*.py'` runs the volume test with a restic that refuses to write a lock
@@ -23,11 +23,11 @@ Each restore test of the render SHALL read the object store with Secret `object-
 - **THEN** a scratch Cluster template gets a deny when it names the `ObjectStore` of its source, an `ObjectStore` that is not in the render, or an `ObjectStore` with a path that no Cluster writes
 
 ### Requirement: The volume restore tests stay out of the time of the prune
-A volume restore test SHALL start 14 h or more after the start of the daily prune of its repository, because it reads the repository with no lock. Its latest start and its longest run SHALL end before the next prune. `make k8s-policy` SHALL fail for another time.
+A volume restore test SHALL start 14 h or more after the start of the daily prune of its repository, because it reads the repository with no lock. It SHALL name the time zone `Etc/UTC`, the zone of the prune. Its latest start and its longest run SHALL end before the next prune. `make k8s-policy` SHALL fail for another time.
 
 #### Scenario: A test can meet the prune
 - **WHEN** `conftest verify -p policy` runs the unit tests of `policy/restore_test_test.rego`
-- **THEN** a volume test 90 minutes after the prune, a volume test whose latest start reaches the next prune, a test with no start deadline and a test with no fixed time get a deny
+- **THEN** a volume test 90 minutes after the prune, a volume test whose latest start reaches the next prune, a test with no start deadline, a test with no fixed time and a test in another time zone get a deny
 - **AND** a test 15.5 h after the prune with a start deadline of 7 h gets none
 
 ## MODIFIED Requirements

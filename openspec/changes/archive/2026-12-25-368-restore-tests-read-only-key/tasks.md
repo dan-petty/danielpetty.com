@@ -22,12 +22,14 @@ Kind: manifests and documents.
 
 - [x] 3.1 Read Secret `object-store-restore` in the two volume tests, and start them at 20:30 UTC with a start deadline of 7 h.
   - Verification: `$ make k8s-policy`
-- [x] 3.2 Add `ObjectStore` `pixelfed-db-store-restore`, and name it in the template of the scratch Cluster.
+- [x] 3.2 Read the key of each namespace from the secret store with an `ExternalSecret`.
   - Verification: `$ make k8s-policy`
-- [x] 3.3 Give the key, the lock and the times in the section "Restore Tests" of `README.md`.
+- [x] 3.3 Add `ObjectStore` `pixelfed-db-store-restore`, and name it in the template of the scratch Cluster.
+  - Verification: `$ make k8s-policy`
+- [x] 3.4 Give the key, the lock and the times in the section "Restore Tests" of `README.md`.
   - Verification: `$ grep -n 'object-store-restore' README.md`
 
 ## Workflow follow-up
 
-- Pending a person: the merge of the pull request, because this repository is outside homelab. Merge it after dan-petty/homelab gives Secret `object-store-restore` to both namespaces.
-- Pending an agent: after the merge and the sync, read `kubectl -n <namespace> get secret object-store-restore` in both namespaces, and print no value. In a scratch pod of each namespace, run `restic snapshots --no-lock` on the bucket of the namespace, which passes, `restic snapshots --no-lock` on the other bucket and `restic backup` on the bucket of the namespace, which both report `Access Denied`. Then run each of the three tests with `kubectl -n <namespace> create job --from=cronjob/<name> <name>-manual`, outside 04:00 to 06:00 UTC. Each Job ends `Complete`. Post the output on #368, with at most 1 retry. If the retry fails, stop and post the evidence. A second agent in a separate session compares the output with the acceptance criteria in one comment.
+- Pending a person: the merge of the pull request, because this repository is outside homelab. Merge it after dan-petty/homelab#2290 is merged and synced: PushSecret `restore-danielpetty-com` and PushSecret `restore-danielpetty-com-pixelfed` of namespace `object-store` are `Synced`.
+- Pending an agent: after the merge and the sync, read `kubectl -n <namespace> get externalsecret object-store-restore` in both namespaces, which shows `SecretSynced`, and print no value. In a scratch pod of each namespace, run `restic snapshots --no-lock` on the bucket of the namespace, which passes, `restic snapshots --no-lock` on the other bucket and `restic backup` on the bucket of the namespace, which both report `Access Denied`. Then run each of the three tests with `kubectl -n <namespace> create job --from=cronjob/<name> <name>-manual`, outside 04:00 to 06:00 UTC. Each Job ends `Complete`. Post the output on #368, with at most 1 retry. If the retry fails, stop and post the evidence. A second agent in a separate session compares the output with the acceptance criteria in one comment.

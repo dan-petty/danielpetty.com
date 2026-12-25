@@ -14,9 +14,9 @@
 #   test recovers from an ObjectStore of the render that names only that Secret. This ObjectStore has
 #   the path of an ObjectStore that a Cluster writes, so the test reads the live backup;
 # - a volume test reads the repository with no lock, because its key can write none, so it stays out
-#   of the time of the prune: it starts 14 h or more after the start of the prune, and the latest
-#   start (`startingDeadlineSeconds`) and the longest run (`activeDeadlineSeconds`) end before the
-#   next prune;
+#   of the time of the prune: it has the time zone of the prune, UTC, it starts 14 h or more after the
+#   start of the prune, and the latest start (`startingDeadlineSeconds`) and the longest run
+#   (`activeDeadlineSeconds`) end before the next prune;
 # - a ConfigMap value that holds a CloudNativePG Cluster (the scratch Cluster template of a database
 #   test) sets no plugin with `isWALArchiver: true`, in `plugins` or in an external Cluster, so the
 #   scratch Cluster writes no WAL to the ObjectStore of its source;
@@ -163,6 +163,12 @@ deny contains msg if {
 }
 
 deny contains msg if {
+	some t in templates
+	holds(t.cluster, backup_secret)
+	msg := sprintf("scratch Cluster %s reads Secret %s, whose key can delete each backup: read Secret %s", [t.cluster.metadata.name, backup_secret, restore_secret])
+}
+
+deny contains msg if {
 	some key, job in cron_jobs
 	endswith(key, "/k8up-restore-test")
 	not holds(job, restore_secret)
@@ -194,7 +200,9 @@ minute_of_day(cron) := (to_number(fields[1]) * 60) + to_number(fields[0]) if {
 	fields := split(cron, " ")
 }
 
+# K8up reads the times of a Schedule in the time zone of its pod, which is UTC.
 outside_prune(job, prune) if {
+	job.spec.timeZone == "Etc/UTC"
 	after := ((minute_of_day(job.spec.schedule) - minute_of_day(prune)) + 1440) % 1440
 	after >= minutes_after_prune
 	((after * 60) + job.spec.startingDeadlineSeconds) + job.spec.jobTemplate.spec.activeDeadlineSeconds <= 86400
@@ -206,5 +214,5 @@ deny contains msg if {
 	key := sprintf("%s/k8up-restore-test", [namespace(obj)])
 	not outside_prune(cron_jobs[key], prune)
 	cron_jobs[key]
-	msg := sprintf("CronJob %s can run at the time of the prune of K8up Schedule %s (%s): it reads the repository with no lock, so start it 14 h or more after the prune, and let the start deadline and the run end before the next prune", [key, name(obj), prune])
+	msg := sprintf("CronJob %s can run at the time of the prune of K8up Schedule %s (%s): it reads the repository with no lock, so set the time zone Etc/UTC, start it 14 h or more after the prune, and let the start deadline and the run end before the next prune", [key, name(obj), prune])
 }
