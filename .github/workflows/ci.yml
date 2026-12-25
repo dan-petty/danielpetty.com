@@ -1,11 +1,11 @@
 name: CI Quality Gate
 
-# A pull request runs each check, and it builds and scans the image with a token that cannot push.
-# A push to main tests the service, and it publishes the image when the service or this workflow
-# changed. A manual run does each check, and on main it publishes the image. On a different branch it
-# gets the token of a pull request. Each publish pushes the tag sha-<short>, and one promote job at a
-# time sets the tag main to the newest service commit of main. The job CI gate gives one result for
-# the workflow.
+# Each run does the checks of the K8s manifests, the service, the Compose file and the page scripts.
+# A pull request also builds and scans the image with a token that cannot push. A push to main
+# publishes the image when the service or this workflow changed. A manual run on main publishes the
+# image, and on a different branch it gets the token of a pull request. Each publish pushes the tag
+# sha-<short>, and one promote job at a time sets the tag main to the newest service commit of main.
+# The job CI gate gives one result for the workflow.
 on:
   push:
     branches: [main]
@@ -27,13 +27,12 @@ env:
   IMAGE: ghcr.io/dan-petty/danielpetty.com/event-stream
 
 jobs:
-  # A push to main skips this job, validate-docker-compose and test-gallery-page: the repository is
-  # private, so each job uses billed minutes. Each pull request run checks its head merged into the
-  # main of that time. main can move before the merge, and then the next run of a pull request is the
-  # first to check the new main.
+  # This job, validate-docker-compose and test-gallery-page also run on a push to main. A pull
+  # request run checks its head merged into the main of that time, and main can move before the
+  # merge. The push run checks the merged commit, so it shows a break that two merged pull requests
+  # make together.
   validate-k8s:
     name: Validate K8s
-    if: github.event_name != 'push'
     permissions:
       contents: read
     uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@4a711a6e2438cf380f1640899d8f38dc419e61aa # v0.24.0
@@ -78,7 +77,6 @@ jobs:
 
   validate-docker-compose:
     name: Validate Docker Compose Config
-    if: github.event_name != 'push'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -107,7 +105,6 @@ jobs:
 
   test-gallery-page:
     name: Test Page Scripts
-    if: github.event_name != 'push'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -374,8 +371,9 @@ jobs:
   # One result for the workflow, so a ruleset can require the one name CI gate. It runs after each
   # other job, also after a failure, and it fails on a failed or cancelled job. A skipped job passes
   # only when allowed-skips names it. Each job there has a filter on the event or the branch. The
-  # image jobs also skip when test-event-stream fails, and that failure fails the gate. A newer push
-  # can cancel a pending promote, and that cancelled job fails the gate while the tag main stays right.
+  # other jobs run on each event, so a skip of one of them fails the gate. The image jobs also skip
+  # when test-event-stream fails, and that failure fails the gate. A newer push can cancel a pending
+  # promote, and that cancelled job fails the gate while the tag main stays right.
   ci-gate:
     name: CI gate
     if: always()
@@ -396,6 +394,5 @@ jobs:
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           allowed-skips: >-
-            validate-k8s, validate-docker-compose, test-gallery-page, image-event-stream,
-            detect-event-stream, publish-event-stream, promote-event-stream
+            image-event-stream, detect-event-stream, publish-event-stream, promote-event-stream
           jobs: ${{ toJSON(needs) }}

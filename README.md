@@ -669,7 +669,7 @@ The workflow `CI Quality Gate` (`.github/workflows/ci.yml`) runs for each pull r
 
 The K8s checks include `scripts/test-alerts.sh` and `make k8s-policy`. `make k8s-policy` unit-tests the Rego policies of `policy/` with `conftest verify`, and then checks `kustomize build k8s` as one input with `conftest test --combine`.
 
-A push to `main` skips the K8s, Docker Compose and page script checks. A branch that is behind `main` can merge, so two pull requests can break `main` together. The next run of a pull request shows such a break. Argo CD synchronizes `k8s/` from `main` without that run. A manual run on `main` does each check at once, and it also publishes the image.
+A push to `main` runs the K8s, Docker Compose and page script checks on the merged commit. A branch that is behind `main` can merge, so two pull requests can break `main` together, and the push run shows such a break. Argo CD synchronizes `k8s/` from `main` and does not wait for that run.
 
 ---
 
