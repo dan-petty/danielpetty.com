@@ -18,7 +18,7 @@ No route, setting or metric of the service changes, so no spec changes. The chan
 ## Impact
 
 - `services/event-stream/`, `.github/workflows/ci.yml`, `Makefile`, `ARCHITECTURE.md`
-- A command with `--extra dev` stops with an error. Issue #355 and its open pull request #388 name such commands.
+- A command with `--extra dev` stops with an error. The work on #355 names such commands.
 - The service still has 31 packages in the image. `httpx2` 2.18.2, `httpcore2` 2.18.2 and `truststore` 0.10.5 replace `httpx` 0.29.0, `httpcore` 1.0.9 and `certifi` 2026.11.20. No other version moves.
 - The CA certificates come from the base image and no longer from `certifi`. The image still trusts 45 authorities that `certifi` removed. `design.md` compares both lists.
 - `httpx2` had 12 releases in the last 90 days, and `httpx` had 1. Renovate merges each one after the checks, which publishes a new image and restarts the one pod.
