@@ -220,7 +220,7 @@ def browser(
         missing = "Executable doesn't exist" in error.message
         if pytestconfig.getoption("--browser-channel") or not missing:
             raise
-        pytest.skip("Chromium is not installed: run `uv run --extra dev playwright install chromium`")
+        pytest.skip("Chromium is not installed: run `uv run playwright install chromium`")
     yield browser
     browser.close()
 

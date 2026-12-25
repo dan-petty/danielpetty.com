@@ -3,7 +3,7 @@
 import logging
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 
 from src.db import ActivityStore
@@ -72,13 +72,13 @@ async def _store(tmp_path: Path) -> ActivityStore:
 def _harvester(store: ActivityStore, feeds: dict[str, bytes], urls: list[str]) -> ActivityHarvester:
     """Serve each feed URL from memory; any other URL times out."""
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         body = feeds.get(str(request.url))
         if body is None:
-            raise httpx.ReadTimeout("timed out", request=request)
-        return httpx.Response(200, content=body, headers={"Content-Type": "application/xml"})
+            raise httpx2.ReadTimeout("timed out", request=request)
+        return httpx2.Response(200, content=body, headers={"Content-Type": "application/xml"})
 
-    return ActivityHarvester(store, rss_urls=urls, transport=httpx.MockTransport(handler))
+    return ActivityHarvester(store, rss_urls=urls, transport=httpx2.MockTransport(handler))
 
 
 async def test_rss_timeout_skips_feed_and_logs(
@@ -88,14 +88,14 @@ async def test_rss_timeout_skips_feed_and_logs(
     store = await _store(tmp_path)
     timeouts: list[dict[str, float]] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         timeouts.append(request.extensions["timeout"])
         if str(request.url) == SLOW_FEED:
-            raise httpx.ReadTimeout("timed out", request=request)
-        return httpx.Response(200, content=RSS_FEED)
+            raise httpx2.ReadTimeout("timed out", request=request)
+        return httpx2.Response(200, content=RSS_FEED)
 
     harvester = ActivityHarvester(
-        store, rss_urls=[SLOW_FEED, BLOG_FEED], transport=httpx.MockTransport(handler)
+        store, rss_urls=[SLOW_FEED, BLOG_FEED], transport=httpx2.MockTransport(handler)
     )
 
     with caplog.at_level(logging.ERROR, logger="src.harvester"):

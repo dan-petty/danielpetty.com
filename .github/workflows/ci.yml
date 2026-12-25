@@ -1,11 +1,11 @@
 name: CI Quality Gate
 
-# Each run does the checks of the K8s manifests, the service, the Compose file and the gallery page.
-# A pull request also builds and scans the image with a token that cannot push. A push to main
-# publishes the image when the service or this workflow changed. A manual run on main publishes the
-# image, and on a different branch it gets the token of a pull request. Each publish pushes the tag
-# sha-<short>, and one promote job at a time sets the tag main to the newest service commit of main.
-# The job CI gate gives one result for the workflow.
+# Each run does the checks of the workflows, the K8s manifests, the service, the Compose file and
+# the gallery page. A pull request also builds and scans the image with a token that cannot push. A
+# push to main publishes the image when the service or this workflow changed. A manual run on main
+# publishes the image, and on a different branch it gets the token of a pull request. Each publish
+# pushes the tag sha-<short>, and one promote job at a time sets the tag main to the newest service
+# commit of main. The job CI gate gives one result for the workflow.
 on:
   push:
     branches: [main]
@@ -27,15 +27,15 @@ env:
   IMAGE: ghcr.io/dan-petty/danielpetty.com/event-stream
 
 jobs:
-  # This job, validate-docker-compose and test-gallery-page also run on a push to main. A pull
-  # request run checks its head merged into the main of that time, and main can move before the
-  # merge. The push run checks the merged commit, so it shows a break that two merged pull requests
-  # make together.
+  # This job, lint-workflows, validate-docker-compose and test-gallery-page also run on a push to
+  # main. A pull request run checks its head merged into the main of that time, and main can move
+  # before the merge. The push run checks the merged commit, so it shows a break that two merged
+  # pull requests make together.
   validate-k8s:
     name: Validate K8s
     permissions:
       contents: read
-    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@4a711a6e2438cf380f1640899d8f38dc419e61aa # v0.24.0
+    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@b9c5d65597b54c3a633bee63064a4d9654e74df4 # v0.26.2
     with:
       kustomize-roots: |
         k8s
@@ -49,6 +49,14 @@ jobs:
         scripts/test-alerts.sh 2
         k8s-policy 4
       trivy-ignorefile: .trivyignore.yaml
+
+  # actionlint, shellcheck and zizmor, at the versions of the pinned release of
+  # dan-petty/github-workflows, and the newest validator of the Renovate config.
+  lint-workflows:
+    name: Workflows
+    permissions:
+      contents: read
+    uses: dan-petty/github-workflows/.github/workflows/lint.yml@b9c5d65597b54c3a633bee63064a4d9654e74df4 # v0.26.2
 
   test-event-stream:
     name: Test & Lint Event Stream Service
@@ -70,12 +78,12 @@ jobs:
           enable-cache: true
 
       - name: Run Ruff Linter
-        run: uv run --locked --extra dev ruff check .
+        run: uv run --locked ruff check .
 
       # The browser tests run in the Google Chrome of the runner image, so the job downloads no
       # browser. With this option, a missing Chrome fails the tests and does not skip them.
       - name: Run Pytest Test Suite
-        run: uv run --locked --extra dev pytest --browser-channel chrome
+        run: uv run --locked pytest --browser-channel chrome
 
   validate-docker-compose:
     name: Validate Docker Compose Config
@@ -381,6 +389,7 @@ jobs:
     if: always()
     needs:
       - validate-k8s
+      - lint-workflows
       - test-event-stream
       - validate-docker-compose
       - test-gallery-page

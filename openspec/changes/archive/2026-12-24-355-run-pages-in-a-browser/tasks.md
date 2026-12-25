@@ -5,13 +5,13 @@
 Kind: test-only edits. Changes: `services/event-stream/tests/test_pages_browser.py`, `services/event-stream/tests/conftest.py`, `services/event-stream/pyproject.toml`, `services/event-stream/uv.lock`.
 
 - [x] 1.1 Add `pytest-playwright` to the extra `dev` and to the lock file.
-  - Verification: `$ uv run --directory services/event-stream --locked --extra dev pytest --help | grep -c -e '--browser='` prints `1`
+  - Verification: `$ uv run --directory services/event-stream --locked pytest --help | grep -c -e '--browser='` prints `1`
 - [x] 1.2 Add the test of each page and the test of each check.
-  - Verification: `$ uv run --directory services/event-stream --locked --extra dev pytest tests/test_pages_browser.py` shows 34 passed tests on a host with Chromium
+  - Verification: `$ uv run --directory services/event-stream --locked pytest tests/test_pages_browser.py` shows 34 passed tests on a host with Chromium
 - [x] 1.3 Confirm that the test finds a page that is broken. Set `min-width: 90rem` on `.activity-content` in `src/static/style.css`, then `--color-fg-muted: #72726c` in `src/static/design/tokens-light.css`, then `outline: none` for `:focus-visible` in the style sheets of the gallery. Run the test after each edit and undo the edit.
-  - Verification: `$ uv run --directory services/event-stream --locked --extra dev pytest tests/test_pages_browser.py -k test_page_is_readable` fails after each edit, and names the page, the width, the theme and the element
+  - Verification: `$ uv run --directory services/event-stream --locked pytest tests/test_pages_browser.py -k test_page_is_readable` fails after each edit, and names the page, the width, the theme and the element
 - [x] 1.4 Run the browser tests after the tests of the service.
-  - Verification: `$ uv run --directory services/event-stream --locked --extra dev pytest` passes with no error of an event loop
+  - Verification: `$ uv run --directory services/event-stream --locked pytest` passes with no error of an event loop
 
 ## 2. The CI job
 

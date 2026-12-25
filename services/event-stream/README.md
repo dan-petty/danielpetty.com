@@ -17,7 +17,7 @@ The service computes the version of the static files from the relative path and 
 
 ## Public feed
 
-`/feed.json` is made for anonymous readers. The timeline page does not use it: the page reads `/api/activities` and `/api/stream/events`, which keep each item.
+`/feed.json` is made for anonymous readers. It is the only path with a public route ([k8s/event-stream/route.yaml](../../k8s/event-stream/route.yaml)). The timeline page does not use it: the page reads `/api/activities` and `/api/stream/events`, which keep each item.
 
 | Rule | Value |
 | --- | --- |
@@ -110,12 +110,14 @@ The label `source` is `github` for the GitHub events. For each feed in `BLOG_RSS
 
 ## Development & Testing
 
+`uv run` installs the packages of `uv.lock` into `.venv`, with the development tools of the group `dev` in `pyproject.toml`. Thus each command starts the locked version of its tool.
+
 ```bash
 # Run tests. The browser tests skip when Chromium is not installed
 uv run pytest
 
 # Install Chromium for the browser tests
-uv run --extra dev playwright install chromium
+uv run playwright install chromium
 
 # Run linting
 uv run ruff check .

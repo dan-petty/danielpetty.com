@@ -27,7 +27,7 @@ None. The change has no spec delta.
 ## Feasibility
 
 - The list of software of the runner image `ubuntu-26.04` (actions/runner-images, `images/ubuntu/Ubuntu2604-Readme.md`, version 20261214.36.1) names Google Chrome 159.0.8154.58. The CI of dan-petty/devops-cli starts the same browser with the Playwright channel `chrome`.
-- `uv sync --locked --extra dev` installs `pytest-playwright` 0.10.0 and `playwright` 1.66.1 on Python 3.15.3, and `pytest --help` then lists `--browser` and `--browser-channel`.
+- `uv sync --locked` installs `pytest-playwright` 0.10.0 and `playwright` 1.66.1 on Python 3.15.3, and `pytest --help` then lists `--browser` and `--browser-channel`.
 - The 34 cases pass in a network namespace with no connection (`unshare -rn`), so the test needs no network.
 - Without the order of `conftest.py`, 78 tests of the service fail or stop with an error after the browser tests. Playwright keeps its event loop open in the thread of pytest until the session ends, and `pytest-asyncio` cannot start another loop there.
 
