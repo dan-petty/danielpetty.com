@@ -171,6 +171,13 @@ a {
 
 .grid { display: grid; gap: var(--space-6); }
 
+/* ---------- Recent work ---------- */
+
+/* A long name of the feed breaks, so the table is never wider than the page. The date does not. */
+.recent-list { margin-bottom: var(--space-4); }
+.recent-list td { overflow-wrap: anywhere; }
+.recent-list td:last-child { white-space: nowrap; }
+
 /* ---------- Contact and footer ---------- */
 
 .contact { padding-bottom: var(--space-16); text-align: center; }

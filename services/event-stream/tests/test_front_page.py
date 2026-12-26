@@ -35,6 +35,8 @@ POLICY = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
     "base-uri 'none'; form-action 'none'"
 )
+# Only the front page reads the public feed.
+POLICIES = {INDEX: f"{POLICY}; connect-src https://api.danielpetty.com", NOT_FOUND: POLICY}
 
 
 class _Document(HTMLParser):
@@ -95,15 +97,49 @@ def test_page_loads_fonts_then_the_base_then_its_stylesheet(page: Path) -> None:
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)
 def test_page_sets_the_policy_before_it_loads_a_file(page: Path) -> None:
-    """The policy permits this origin only, and the page has no script and no style of its own."""
+    """The policy permits this origin and the feed only, and the HTML holds no script and no style."""
     document = _Document(page)
     names = [tag for tag, _ in document.tags]
     policy = next(i for i, (_, a) in enumerate(document.tags) if a.get("http-equiv"))
 
-    assert document.meta("Content-Security-Policy") == POLICY
+    assert document.meta("Content-Security-Policy") == POLICIES[page]
     assert policy < names.index("link")
-    assert {"script", "style", "base", "iframe", "form"} & set(names) == set()
+    assert {"style", "base", "iframe", "form"} & set(names) == set()
     assert [tag for tag, attrs in document.tags if "style" in attrs] == []
+    assert [a for tag, a in document.tags if tag == "script" and "src" not in a] == []
+
+
+def test_front_page_loads_one_deferred_script() -> None:
+    """The script starts after the HTML, so a slow feed holds back no part of the page."""
+    scripts = [attrs for tag, attrs in _Document(INDEX).tags if tag == "script"]
+
+    assert scripts == [{"src": "assets/live.js", "defer": ""}]
+    assert "script" not in [tag for tag, _ in _Document(NOT_FOUND).tags]
+
+
+def test_recent_work_is_complete_with_no_script() -> None:
+    """Only the static text shows until the script hides it. The rest of the block is hidden."""
+    document = _Document(INDEX)
+    parts = {attrs["id"]: attrs for _, attrs in document.tags if attrs.get("id", "").startswith("recent-")}
+    script = (SITE / "assets" / "live.js").read_text(encoding="utf-8")
+    text = INDEX.read_text(encoding="utf-8")
+
+    assert "hidden" not in parts["recent-static"]
+    assert [name for name in ("list", "live", "unavailable") if "hidden" not in parts[f"recent-{name}"]] == []
+    assert set(re.findall(r'"(recent-[a-z]+)"', script)) - set(parts) == set()
+    assert "The live list is not available now." in text
+    assert "https://github.com/dan-petty/danielpetty.com" in text[text.index('id="recent"') : text.index('id="contact"')]
+
+
+def test_status_of_recent_work_is_a_live_region() -> None:
+    """The region is in the page from the start, so a screen reader reads the text that the script shows."""
+    text = INDEX.read_text(encoding="utf-8")
+    region = re.search(r'<div role="status">(.*?)\n        </div>', text, re.DOTALL)
+
+    assert region is not None
+    assert 'id="recent-live"' in region.group(1)
+    assert 'id="recent-unavailable"' in region.group(1)
+    assert "recent-list" not in region.group(1)
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)
