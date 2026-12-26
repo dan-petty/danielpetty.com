@@ -9,10 +9,9 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 import uvicorn
-from httpx_sse import ServerSentEvent, connect_sse
 from prometheus_client import REGISTRY
 
 from src import main
@@ -55,7 +54,7 @@ def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ActivityStore:
 def server_url(store: ActivityStore) -> Iterator[str]:
     """Serve the app with uvicorn in a thread and return its base URL.
 
-    The httpx ASGI transport and the Starlette test client return a response
+    The httpx2 ASGI transport and the Starlette test client return a response
     only after the app ends it, so an open stream needs a real server.
     The lifespan does not run, so no harvester starts.
     """
@@ -73,13 +72,15 @@ def server_url(store: ActivityStore) -> Iterator[str]:
     thread.join(timeout=10)
 
 
-def _client(base_url: str, read_timeout: float = 5) -> httpx.Client:
-    return httpx.Client(base_url=base_url, timeout=httpx.Timeout(5, read=read_timeout))
+def _client(base_url: str, read_timeout: float = 5) -> httpx2.Client:
+    return httpx2.Client(base_url=base_url, timeout=httpx2.Timeout(5, read=read_timeout))
 
 
-def _next_items(events: Iterator[ServerSentEvent], count: int) -> list[ServerSentEvent]:
+def _next_items(
+    events: Iterator[httpx2.ServerSentEvent], count: int
+) -> list[httpx2.ServerSentEvent]:
     """Read events until count item events came, and return those item events."""
-    items: list[ServerSentEvent] = []
+    items: list[httpx2.ServerSentEvent] = []
     for event in events:
         if json.loads(event.data).get("type") != "init":
             items.append(event)
@@ -88,10 +89,10 @@ def _next_items(events: Iterator[ServerSentEvent], count: int) -> list[ServerSen
     return items
 
 
-async def _get(path: str) -> httpx.Response:
+async def _get(path: str) -> httpx2.Response:
     """Send a GET request to the app in process, with no network and no lifespan."""
-    transport = httpx.ASGITransport(app=main.app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+    transport = httpx2.ASGITransport(app=main.app)
+    async with httpx2.AsyncClient(transport=transport, base_url="http://testserver") as client:
         return await client.get(path)
 
 
@@ -134,8 +135,8 @@ async def test_readyz_returns_200_when_store_answers() -> None:
 @pytest.mark.usefixtures("store")
 @pytest.mark.parametrize("value", ["abc", "-1"])
 async def test_last_event_id_that_is_not_a_rowid_returns_422(value: str) -> None:
-    transport = httpx.ASGITransport(app=main.app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+    transport = httpx2.ASGITransport(app=main.app)
+    async with httpx2.AsyncClient(transport=transport, base_url="http://testserver") as client:
         response = await client.get(STREAM, headers={"Last-Event-ID": value})
 
     assert response.status_code == 422
@@ -152,9 +153,9 @@ def test_idle_stream_receives_ping_comment_within_20_seconds(server_url: str) ->
 
 
 def test_stream_response_carries_security_and_cache_headers(server_url: str) -> None:
-    with _client(server_url) as client, connect_sse(client, "GET", STREAM) as source:
+    with _client(server_url) as client, client.sse(STREAM) as source:
         headers = source.response.headers
-        first = next(source.iter_sse())
+        first = next(iter(source))
 
     assert headers["content-security-policy"] == CONTENT_SECURITY_POLICY
     assert headers["cache-control"] == "no-store"
@@ -171,8 +172,8 @@ def test_reader_with_last_event_id_receives_only_items_stored_after_that_id(
     rowids = _rowids(store)
     headers = {"Last-Event-ID": str(rowids["note-1"])}
 
-    with _client(server_url) as client, connect_sse(client, "GET", STREAM, headers=headers) as source:
-        items = _next_items(source.iter_sse(), 2)
+    with _client(server_url) as client, client.sse(STREAM, headers=headers) as source:
+        items = _next_items(iter(source), 2)
 
     assert [json.loads(event.data)["id"] for event in items] == ["note-2", "note-3"]
     assert [event.id for event in items] == [str(rowids["note-2"]), str(rowids["note-3"])]
@@ -185,8 +186,8 @@ def test_new_reader_gets_init_id_then_only_items_stored_after_it_connects(
     monkeypatch.setattr(main, "STREAM_POLL_SECONDS", 0.1)
     asyncio.run(store.save_activity(_note(1)))
 
-    with _client(server_url) as client, connect_sse(client, "GET", STREAM) as source:
-        events = source.iter_sse()
+    with _client(server_url) as client, client.sse(STREAM) as source:
+        events = iter(source)
         init = next(events)
         asyncio.run(store.save_activity(_note(2)))
         items = _next_items(events, 1)
@@ -205,8 +206,8 @@ def test_last_event_id_after_newest_item_resumes_from_newest_item(
     asyncio.run(store.save_activity(_note(1)))
     headers = {"Last-Event-ID": "99"}
 
-    with _client(server_url) as client, connect_sse(client, "GET", STREAM, headers=headers) as source:
-        events = source.iter_sse()
+    with _client(server_url) as client, client.sse(STREAM, headers=headers) as source:
+        events = iter(source)
         init = next(events)
         asyncio.run(store.save_activity(_note(2)))
         items = _next_items(events, 1)
@@ -226,9 +227,9 @@ def test_sse_clients_gauge_counts_open_stream(server_url: str) -> None:
     """The gauge goes up when a stream opens and down when the client closes it."""
     before = _sse_clients()
 
-    with _client(server_url) as client, connect_sse(client, "GET", STREAM) as source:
-        # Keep a reference to the iterator: when it is collected, httpx closes the stream.
-        events = source.iter_sse()
+    with _client(server_url) as client, client.sse(STREAM) as source:
+        # Keep a reference to the iterator: when it is collected, httpx2 closes the stream.
+        events = iter(source)
         next(events)
         while_open = _sse_clients()
 

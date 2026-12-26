@@ -32,6 +32,15 @@ for _name in SETTING_NAMES:
 os.environ.update(BASE_ENV)
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Run the browser tests last.
+
+    Playwright keeps its event loop open in this thread until the session ends, and an asyncio
+    test cannot start another loop there.
+    """
+    items.sort(key=lambda item: "playwright" in getattr(item, "fixturenames", ()))
+
+
 @pytest.fixture
 def main_with_env() -> Iterator[Callable[..., ModuleType]]:
     """Return a function that imports src.main again with more settings in the environment.

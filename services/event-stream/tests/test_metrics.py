@@ -5,7 +5,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from prometheus_client import REGISTRY
 
@@ -46,7 +46,7 @@ RSS_FEED = b"""<?xml version="1.0" encoding="UTF-8"?>
 </rss>
 """
 
-Reply = Callable[[httpx.Request], httpx.Response]
+Reply = Callable[[httpx2.Request], httpx2.Response]
 
 
 def _value(name: str, source: str | None = None) -> float | None:
@@ -55,8 +55,8 @@ def _value(name: str, source: str | None = None) -> float | None:
     return REGISTRY.get_sample_value(name, labels)
 
 
-def _refused(request: httpx.Request) -> httpx.Response:
-    raise httpx.ConnectError("connection refused", request=request)
+def _refused(request: httpx2.Request) -> httpx2.Response:
+    raise httpx2.ConnectError("connection refused", request=request)
 
 
 @pytest.fixture(autouse=True)
@@ -76,29 +76,29 @@ async def store(tmp_path: Path) -> ActivityStore:
 def _github_harvester(store: ActivityStore, replies: list[Reply]) -> ActivityHarvester:
     """Return a GitHub harvester that answers each request with the next reply."""
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         assert str(request.url) == GITHUB_EVENTS_URL
         return replies.pop(0)(request)
 
     return ActivityHarvester(
-        store, github_username=GITHUB_USER, transport=httpx.MockTransport(handler)
+        store, github_username=GITHUB_USER, transport=httpx2.MockTransport(handler)
     )
 
 
 def _feed_harvester(store: ActivityStore, feeds: dict[str, Reply]) -> ActivityHarvester:
     """Return a feed harvester that answers each feed URL with its reply."""
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         return feeds[str(request.url)](request)
 
-    return ActivityHarvester(store, rss_urls=list(feeds), transport=httpx.MockTransport(handler))
+    return ActivityHarvester(store, rss_urls=list(feeds), transport=httpx2.MockTransport(handler))
 
 
 @pytest.mark.parametrize(
     ("reply", "new_items"),
     [
-        (lambda request: httpx.Response(200, json=[PUSH_EVENT]), 1),
-        (lambda request: httpx.Response(200, json=[]), 0),
+        (lambda request: httpx2.Response(200, json=[PUSH_EVENT]), 1),
+        (lambda request: httpx2.Response(200, json=[]), 0),
     ],
     ids=["new-items", "quiet"],
 )
@@ -121,9 +121,9 @@ async def test_good_github_harvest_sets_timestamp_of_github(
 @pytest.mark.parametrize(
     "failure",
     [
-        lambda request: httpx.Response(500, text="server error"),
-        lambda request: httpx.Response(403, text="rate limit exceeded"),
-        lambda request: httpx.Response(200, content=b"not json"),
+        lambda request: httpx2.Response(500, text="server error"),
+        lambda request: httpx2.Response(403, text="rate limit exceeded"),
+        lambda request: httpx2.Response(200, content=b"not json"),
         _refused,
     ],
     ids=["status-500", "status-403", "bad-json", "connect-error"],
@@ -131,7 +131,7 @@ async def test_good_github_harvest_sets_timestamp_of_github(
 async def test_failed_github_harvest_counts_and_keeps_old_timestamp(
     store: ActivityStore, failure: Reply
 ) -> None:
-    harvester = _github_harvester(store, [lambda request: httpx.Response(200, json=[]), failure])
+    harvester = _github_harvester(store, [lambda request: httpx2.Response(200, json=[]), failure])
     await harvester.harvest_github()
     stamp = _value(LAST_SUCCESS, "github")
     failures = _value(FAILURES, "github")
@@ -150,7 +150,7 @@ async def test_feed_series_use_the_host_of_the_feed_url(store: ActivityStore) ->
         store,
         {
             FEED: _refused,
-            BLOG_FEED: lambda request: httpx.Response(200, content=RSS_FEED),
+            BLOG_FEED: lambda request: httpx2.Response(200, content=RSS_FEED),
         },
     )
     failures = _value(FAILURES, "example.com")
@@ -169,7 +169,7 @@ async def test_feed_series_use_the_host_of_the_feed_url(store: ActivityStore) ->
 
 
 async def test_feed_with_error_status_counts_as_failure(store: ActivityStore) -> None:
-    harvester = _feed_harvester(store, {FEED: lambda request: httpx.Response(404)})
+    harvester = _feed_harvester(store, {FEED: lambda request: httpx2.Response(404)})
     failures = _value(FAILURES, "example.com")
     assert failures is not None
 
@@ -195,8 +195,8 @@ def test_each_configured_source_has_series_before_the_first_harvest(tmp_path: Pa
 
 async def test_app_has_no_metrics_route() -> None:
     """Port 8000 is public through the proxy, so the app serves no metrics."""
-    transport = httpx.ASGITransport(app=main.app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+    transport = httpx2.ASGITransport(app=main.app)
+    async with httpx2.AsyncClient(transport=transport, base_url="http://testserver") as client:
         response = await client.get("/metrics")
 
     assert response.status_code == 404

@@ -19,6 +19,17 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
+    # The proxy of the public Gateway, for GET /feed.json (route.yaml).
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-public
+          podSelector:
+            matchLabels:
+              gateway.networking.k8s.io/gateway-name: public
+      ports:
+        - protocol: TCP
+          port: 8000
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

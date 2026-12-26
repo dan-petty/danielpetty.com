@@ -11,7 +11,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
+import httpx2
 import pytest
 
 from src import main
@@ -51,10 +51,10 @@ def test_stylesheet_has_no_trailing_whitespace() -> None:
     assert offenders == []
 
 
-async def _get(path: str) -> httpx.Response:
+async def _get(path: str) -> httpx2.Response:
     """Send a GET request to the app in process, with no network and no lifespan."""
-    transport = httpx.ASGITransport(app=main.app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+    transport = httpx2.ASGITransport(app=main.app)
+    async with httpx2.AsyncClient(transport=transport, base_url="http://testserver") as client:
         return await client.get(path)
 
 
@@ -113,14 +113,14 @@ def test_static_version_follows_static_content(tmp_path: Path) -> None:
 @pytest.fixture
 async def client(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> AsyncGenerator[httpx.AsyncClient]:
+) -> AsyncGenerator[httpx2.AsyncClient]:
     """Serve the app on a temporary store with one note."""
     store = ActivityStore(str(tmp_path / "events.db"))
     await store.initialize()
     await store.save_activity(NOTE_ITEM)
     monkeypatch.setattr(main, "store", store)
-    transport = httpx.ASGITransport(app=main.app)
-    async with httpx.AsyncClient(transport=transport, base_url="https://example.com") as http:
+    transport = httpx2.ASGITransport(app=main.app)
+    async with httpx2.AsyncClient(transport=transport, base_url="https://example.com") as http:
         yield http
 
 
@@ -141,7 +141,7 @@ class _StaticLinks(HTMLParser):
 
 @pytest.mark.parametrize("path", ["/", f"/notes/{NOTE_ITEM.id}"], ids=["timeline", "note"])
 async def test_rendered_page_links_carry_the_static_version(
-    client: httpx.AsyncClient, path: str
+    client: httpx2.AsyncClient, path: str
 ) -> None:
     """Each `/static` link of a rendered page has `v` equal to the computed version."""
     response = await client.get(path)

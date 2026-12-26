@@ -14,11 +14,13 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 
 # --locked stops the build when uv.lock does not agree with pyproject.toml.
+# --no-dev leaves out the development tools, which uv installs by default.
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-install-project
+    uv sync --locked --no-dev --no-install-project
 
 # Final runtime image
+# httpx2 checks TLS with the CA certificates of this image.
 FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS runner
 
 WORKDIR /app

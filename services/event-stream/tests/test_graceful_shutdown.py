@@ -9,8 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-import httpx
-from httpx_sse import connect_sse
+import httpx2
 
 SERVICE_DIR = Path(__file__).parents[1]
 # The Deployment gives the pod 30 s from SIGTERM to SIGKILL.
@@ -36,9 +35,9 @@ def _wait_ready(proc: subprocess.Popen[bytes], base_url: str) -> None:
     while time.monotonic() < deadline:
         assert proc.poll() is None, "uvicorn stopped during start"
         try:
-            if httpx.get(f"{base_url}/readyz", timeout=1).status_code == 200:
+            if httpx2.get(f"{base_url}/readyz", timeout=1).status_code == 200:
                 return
-        except httpx.TransportError:
+        except httpx2.TransportError:
             pass
         time.sleep(0.1)
     raise AssertionError("uvicorn did not become ready")
@@ -74,12 +73,12 @@ def test_sigterm_ends_open_stream_and_stops_process_in_time(tmp_path: Path) -> N
         )
     try:
         _wait_ready(proc, base_url)
-        timeout = httpx.Timeout(5, read=STOP_LIMIT_SECONDS)
+        timeout = httpx2.Timeout(5, read=STOP_LIMIT_SECONDS)
         with (
-            httpx.Client(base_url=base_url, timeout=timeout) as client,
-            connect_sse(client, "GET", "/api/stream/events") as source,
+            httpx2.Client(base_url=base_url, timeout=timeout) as client,
+            client.sse("/api/stream/events") as source,
         ):
-            events = source.iter_sse()
+            events = iter(source)
             next(events)
             proc.send_signal(signal.SIGTERM)
             start = time.monotonic()

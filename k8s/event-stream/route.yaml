@@ -1,0 +1,63 @@
+# The one public route of the event stream: GET /feed.json for anonymous readers. The same pod also
+# serves the private site, so the route names the exact path and the method, and the policy
+# policy/public_route.rego refuses a wider route. The host is public, so it is no placeholder. The
+# environment must permit it for the namespace (publicRoutes.hostnames of the services entry).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: event-stream-feed
+  labels:
+    app.kubernetes.io/name: event-stream
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: public
+      namespace: ingress-public
+      sectionName: http
+  hostnames:
+    - api.danielpetty.com
+  rules:
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /feed.json
+      backendRefs:
+        - name: event-stream
+          port: 8000
+---
+# The limits of the route. They replace the defaults of the Gateway. Each proxy replica counts on its
+# own, and a request above a limit gets HTTP 429.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: event-stream-feed
+  labels:
+    app.kubernetes.io/name: event-stream
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: event-stream-feed
+  traffic:
+    rateLimit:
+      local:
+        # One bucket for each client: 60 requests a minute, at most 30 at one time. The Cloudflare
+        # edge sets the header, and only the tunnel reaches the Gateway from outside the cluster.
+        - requests: 1
+          unit: Seconds
+          burst: 29
+          key: 'request.headers["cf-connecting-ip"]'
+        # One bucket for all clients. A replica of the Gateway serves at most 200 requests at one
+        # time, for all of its routes. In the 5 seconds of the time limit, this route takes at most
+        # 80 of them, so a flood of the feed leaves room for the other routes.
+        - requests: 10
+          unit: Seconds
+          burst: 20
+    # A GET of the feed has no body. A larger body gets HTTP 413.
+    buffer:
+      request:
+        maxBytes: 1Ki
+    timeouts:
+      request: 5s

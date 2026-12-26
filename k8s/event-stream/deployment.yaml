@@ -16,6 +16,8 @@ spec:
       labels:
         app.kubernetes.io/name: event-stream
         monitoring.devops-cli/scrape: "true"
+        # The egress policy of the public Gateway admits only the pods with this label (route.yaml).
+        public-ingress-target: "true"
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/port: "9090"

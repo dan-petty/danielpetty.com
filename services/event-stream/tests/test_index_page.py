@@ -4,7 +4,7 @@ from collections.abc import Callable
 from html.parser import HTMLParser
 from types import ModuleType
 
-import httpx
+import httpx2
 
 LoadMain = Callable[..., ModuleType]
 
@@ -33,8 +33,8 @@ class _Links(HTMLParser):
 
 async def _index(main: ModuleType) -> tuple[str, _Links]:
     """Get the timeline page of the app in process, with no network and no lifespan."""
-    transport = httpx.ASGITransport(app=main.app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+    transport = httpx2.ASGITransport(app=main.app)
+    async with httpx2.AsyncClient(transport=transport, base_url="http://testserver") as client:
         response = await client.get("/")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")

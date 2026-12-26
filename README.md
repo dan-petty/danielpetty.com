@@ -5,7 +5,7 @@
 
 This repository holds the front page of Daniel Petty and a personal containerized Fediverse server. The server combines a real-time **Personal Event Stream** (aggregating public internet activity and exposing an ActivityPub actor) with a **Pixelfed** photo-sharing instance.
 
-> **Status:** GitHub Pages serves the front page at [dan-petty.github.io/danielpetty.com](https://dan-petty.github.io/danielpetty.com/). The page is made for the address `https://danielpetty.com/`, which works when GitHub Pages and its DNS records are set for it. The server is not public. It runs on a temporary host with federation off. To run it on a workstation, see [Local Development Stack](#local-development-stack).
+> **Status:** GitHub Pages serves the front page at [dan-petty.github.io/danielpetty.com](https://dan-petty.github.io/danielpetty.com/). The page is made for the address `https://danielpetty.com/`, which works when GitHub Pages and its DNS records are set for it. The server is not public, except for the path of the JSON Feed ([Planned Public Addresses](#planned-public-addresses)). It runs on a temporary host with federation off. To run it on a workstation, see [Local Development Stack](#local-development-stack).
 
 ---
 
@@ -63,7 +63,10 @@ The authoritative hosted deployment runs on the k3s cluster at `danielpetty-com.
    and path rules.
 3. **Event Stream Service**: Receives HTTP traffic on port 8000. Traefik rate limit, body limit, and in-flight request
    middlewares protect public routes.
-4. **Metrics**: Prometheus scrapes internal telemetry on private port 9090 from the `monitoring` namespace.
+4. **Public feed**: `https://api.danielpetty.com/feed.json` takes a different way. An isolated Cloudflare tunnel sends it
+   to the Gateway `public` of agentgateway, and the HTTPRoute `event-stream-feed` admits only `GET /feed.json`.
+   `policy/public_route.rego` refuses a public route with another host or rule, and a second AgentgatewayPolicy beside it.
+5. **Metrics**: Prometheus scrapes internal telemetry on private port 9090 from the `monitoring` namespace.
 
 ### GitOps & Delivery
 - **Argo CD**: Application `danielpetty-com` synchronizes declarative manifests from path `k8s` on `main`.
@@ -560,15 +563,17 @@ Three monthly CronJobs in the namespaces of their sources prove that each backup
 
 | CronJob | Namespace | Source | Runs (UTC) | Known record |
 | :--- | :--- | :--- | :--- | :--- |
-| `k8up-restore-test` | `danielpetty-com` | `Schedule` `event-stream-backup` | Day 6, 06:30 | `/danielpetty-com-event-stream.db`: the integrity check says `ok`, and `activities` holds one or more rows |
-| `k8up-restore-test` | `danielpetty-com-pixelfed` | `Schedule` `pixelfed-storage` | Day 1, 06:30 | The file `/data/pixelfed-storage/oauth-private.key` restores and is not empty |
-| `pixelfed-db-restore-test` | `danielpetty-com-pixelfed` | `ObjectStore` `pixelfed-db-store` | Day 9, 07:30 | One or more rows in `users` of database `pixelfed` |
+| `k8up-restore-test` | `danielpetty-com` | `Schedule` `event-stream-backup` | Day 6, 20:30 | `/danielpetty-com-event-stream.db`: the integrity check says `ok`, and `activities` holds one or more rows |
+| `k8up-restore-test` | `danielpetty-com-pixelfed` | `Schedule` `pixelfed-storage` | Day 1, 20:30 | The file `/data/pixelfed-storage/oauth-private.key` restores and is not empty |
+| `pixelfed-db-restore-test` | `danielpetty-com-pixelfed` | `ObjectStore` `pixelfed-db-store`, which the test reads as `pixelfed-db-store-restore` | Day 9, 07:30 | One or more rows in `users` of database `pixelfed` |
 
 - **Volume tests.** `restore-volume.py` restores the newest snapshot with `restic restore --verify` into an `emptyDir`, compares each restored file with `restic ls`, reads the largest file and checks the known record. It runs no `backup`, `forget`, `prune` or `unlock`, and it mounts no claim.
-- **Database test.** `restore-database.py` creates the scratch Cluster `pixelfed-db-restore` with `bootstrap.recovery` and no WAL archiver, runs one `psql` query in a check pod, and deletes the check pod, the scratch Cluster and its claim. The scratch Cluster writes nothing to `ObjectStore` `pixelfed-db-store`: `make k8s-policy` fails for a template with `isWALArchiver: true`.
+- **Read-only key.** Each test reads the store with Secret `object-store-restore` of its namespace. The key has only `s3:GetObject` and `s3:ListBucket` on the bucket of that namespace, so a test pod can delete no backup. The admin side makes the S3 identities and puts each key into the secret store (dan-petty/homelab), and the `ExternalSecret` objects of `k8s/backup/restore-test/secrets.yaml` read it. `make k8s-policy` fails when a test reads `object-store-backup`.
+- **No lock.** A read-only key can write no restic lock, so the volume tests run restic with `--no-lock`, and a prune does not wait for them. The time keeps them apart: a test starts 14 h or more after the daily prune, and its latest start and longest run end before the next one. `make k8s-policy` checks both limits and the time zone. When the cluster is down for more than 7 h after 20:30, Kubernetes skips the run of that month: run the test by hand.
+- **Database test.** `restore-database.py` creates the scratch Cluster `pixelfed-db-restore` with `bootstrap.recovery` and no WAL archiver, runs one `psql` query in a check pod, and deletes the check pod, the scratch Cluster and its claim. The scratch Cluster reads the backup through `ObjectStore` `pixelfed-db-store-restore`, which has the path of `pixelfed-db-store` and the read-only key, and it writes nothing there: `make k8s-policy` fails for a template with `isWALArchiver: true`.
 - **API access.** The database test needs a Role and a RoleBinding for ServiceAccount `restore-test`. The AppProject of the tenant refuses both, so the admin side holds them (dan-petty/homelab, `k8s/backup/restore-test/`), and `make k8s-policy` fails when the render holds a `Role` or a `RoleBinding`. The volume tests call no API.
-- **Parity.** `make k8s-policy` fails when a `Schedule` has no CronJob `k8up-restore-test`, when an `ObjectStore` has no CronJob `<cluster>-restore-test`, or when a test CronJob is suspended.
-- **Run one test by hand.** `kubectl -n <namespace> create job --from=cronjob/<name> <name>-manual`, then `kubectl -n <namespace> logs -f job/<name>-manual`. Delete the Job afterwards.
+- **Parity.** `make k8s-policy` fails when a `Schedule` has no CronJob `k8up-restore-test`, when an `ObjectStore` other than the one of the scratch Cluster has no CronJob `<cluster>-restore-test`, or when a test CronJob is suspended.
+- **Run one test by hand.** `kubectl -n <namespace> create job --from=cronjob/<name> <name>-manual`, then `kubectl -n <namespace> logs -f job/<name>-manual`. Delete the Job afterwards. Do not start a volume test between 04:00 and 06:00 UTC, when the prune runs.
 
 ## Front Page
 
@@ -640,6 +645,19 @@ length and time from a variable of the base, and it declares no variable. `make 
 Source Code Pro from Google Fonts, with the font links of the gallery page. When the faces do not load, the text
 shows in the system faces that the font variables name after the Source faces.
 
+`services/event-stream/tests/test_pages_browser.py` opens the gallery, its viewer, the timeline and a note in
+Chromium, with fixture data and no network. It uses the widths 400 px and 1280 px in the light and the dark theme.
+A test fails on:
+
+- a sideways scroll
+- a text below a contrast of 4.5:1 on its ground
+- a control that shows no change when it gets the keyboard focus
+- an error of the page, or a request that no fixture answers
+
+`make test` skips these tests when Chromium is not installed. To install it with the system libraries that it needs,
+run `uv run --directory services/event-stream playwright install --with-deps chromium` as a user that can
+use `sudo`. CI uses the Google Chrome of the runner image, and a missing Chrome fails the job there.
+
 Each `/static` address in a template of the event stream has the query `?v=<version>`, with one version for all
 addresses. The service computes the version from the relative path and content of each file under
 `services/event-stream/src/static` (`src/static_assets.py`), so a deploy that changes a static file changes each
@@ -669,7 +687,9 @@ The workflow `CI Quality Gate` (`.github/workflows/ci.yml`) runs for each pull r
 
 The K8s checks include `scripts/test-alerts.sh` and `make k8s-policy`. `make k8s-policy` unit-tests the Rego policies of `policy/` with `conftest verify`, and then checks `kustomize build k8s` as one input with `conftest test --combine`.
 
-A push to `main` runs the K8s, Docker Compose and page script checks on the merged commit. A branch that is behind `main` can merge, so two pull requests can break `main` together, and the push run shows such a break. Argo CD synchronizes `k8s/` from `main` and does not wait for that run.
+The job `Workflows` runs actionlint, shellcheck, zizmor and the validator of the Renovate config through the shared lint of dan-petty/github-workflows.
+
+A push to `main` runs the workflow, K8s, Docker Compose and page script checks on the merged commit. A branch that is behind `main` can merge, so two pull requests can break `main` together, and the push run shows such a break. Argo CD synchronizes `k8s/` from `main` and does not wait for that run.
 
 ---
 
@@ -702,7 +722,9 @@ These parts of the server are not public:
 
 - **Photo Feed**: planned at `https://pixelfed.danielpetty.com`, with the Pixelfed account `@dan@pixelfed.danielpetty.com` to follow.
 - **ActivityPub Actor**: the actor has the name `@dan@danielpetty.com`, but no server answers for it. It is read-only, so you cannot follow it.
-- **JSON Feed** (`/feed.json`), **NodeInfo 2.0** (`/nodeinfo/2.0`) and **Live Event Stream** (`/api/stream/events`): only the private host of the event stream serves them.
+- **NodeInfo 2.0** (`/nodeinfo/2.0`) and **Live Event Stream** (`/api/stream/events`): only the private host of the event stream serves them.
+
+The JSON Feed is the only part of the event stream with a public route: `https://api.danielpetty.com/feed.json`. The environment opens it: it permits the host for the namespace, sends the path through its public tunnel and holds the DNS record. No answer at that address means that one of the three is absent.
 
 ---
 

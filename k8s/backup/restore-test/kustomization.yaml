@@ -6,6 +6,7 @@ kind: Kustomization
 # and the scratch Cluster template: a generated ConfigMap gets a hash in its name, so a change of a
 # program changes the CronJob that reads it, and the next run uses the new program.
 resources:
+  - secrets.yaml
   - k8up-cronjob.yaml
   - database-cronjob.yaml
 

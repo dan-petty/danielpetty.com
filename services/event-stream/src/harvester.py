@@ -6,7 +6,7 @@ import time
 from typing import Any
 
 import feedparser
-import httpx
+import httpx2
 
 from src import metrics
 from src.db import ActivityStore
@@ -103,7 +103,7 @@ def _parse_github_event(event: dict[str, Any]) -> ActivityItem | None:
 
 def _feed_source(feed_url: str) -> str:
     """Return the source label of a feed: the host of its URL."""
-    return httpx.URL(feed_url).host
+    return httpx2.URL(feed_url).host
 
 
 class ActivityHarvester:
@@ -120,13 +120,13 @@ class ActivityHarvester:
         github_username: str | None = None,
         github_token: str | None = None,
         rss_urls: list[str] | None = None,
-        transport: httpx.AsyncBaseTransport | None = None,
+        transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         self.store = store
         self.github_username = github_username
         self.github_token = github_token
         self.rss_urls = rss_urls or []
-        # The HTTP transport of each request. Tests give an httpx.MockTransport.
+        # The HTTP transport of each request. Tests give an httpx2.MockTransport.
         self.transport = transport
         # Each configured source exports its series with the value 0 before its
         # first harvest, so a source that never succeeds still has a series.
@@ -151,14 +151,14 @@ class ActivityHarvester:
             headers["Authorization"] = f"token {self.github_token}"
 
         try:
-            async with httpx.AsyncClient(timeout=10.0, transport=self.transport) as client:
+            async with httpx2.AsyncClient(timeout=10.0, transport=self.transport) as client:
                 resp = await client.get(url, headers=headers)
                 if resp.status_code != 200:
                     logger.warning("GitHub API returned status %d: %s", resp.status_code, resp.text)
                     metrics.HARVEST_FAILURES.labels(metrics.GITHUB_SOURCE).inc()
                     return 0
                 events = resp.json()
-        except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:
+        except (httpx2.HTTPError, OSError, ValueError, KeyError) as exc:
             logger.error("Failed to query GitHub events: %s", exc)
             metrics.HARVEST_FAILURES.labels(metrics.GITHUB_SOURCE).inc()
             return 0
@@ -177,7 +177,7 @@ class ActivityHarvester:
     async def harvest_rss(self) -> int:
         """Fetch and parse configured RSS/Atom feed entries."""
         new_count = 0
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             timeout=10.0, follow_redirects=True, transport=self.transport
         ) as client:
             for feed_url in self.rss_urls:
@@ -210,7 +210,7 @@ class ActivityHarvester:
                         if saved:
                             new_count += 1
                     metrics.HARVEST_LAST_SUCCESS.labels(source).set_to_current_time()
-                except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:
+                except (httpx2.HTTPError, OSError, ValueError, KeyError) as exc:
                     logger.error("Failed to harvest feed %s: %s", feed_url, exc)
                     metrics.HARVEST_FAILURES.labels(source).inc()
 

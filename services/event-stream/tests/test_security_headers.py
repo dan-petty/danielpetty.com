@@ -4,17 +4,17 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import httpx
+import httpx2
 import pytest
 
 from src.main import TEMPLATES_DIR, app
 from src.security import CONTENT_SECURITY_POLICY
 
 
-async def _get(path: str) -> httpx.Response:
+async def _get(path: str) -> httpx2.Response:
     """Send a GET request to the app in process, with no network and no lifespan."""
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+    transport = httpx2.ASGITransport(app=app)
+    async with httpx2.AsyncClient(transport=transport, base_url="http://testserver") as client:
         return await client.get(path)
 
 
