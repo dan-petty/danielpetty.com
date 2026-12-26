@@ -35,7 +35,7 @@ jobs:
     name: Validate K8s
     permissions:
       contents: read
-    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@df6c74b53be8b120d88e0fca8e98492cafb630cc # v0.27.1
+    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@efab8fbf64704d3e7805edfcf1cb554e75af37ae # v0.27.2
     with:
       kustomize-roots: |
         k8s
@@ -56,7 +56,7 @@ jobs:
     name: Workflows
     permissions:
       contents: read
-    uses: dan-petty/github-workflows/.github/workflows/lint.yml@df6c74b53be8b120d88e0fca8e98492cafb630cc # v0.27.1
+    uses: dan-petty/github-workflows/.github/workflows/lint.yml@efab8fbf64704d3e7805edfcf1cb554e75af37ae # v0.27.2
 
   test-event-stream:
     name: Test & Lint Event Stream Service
