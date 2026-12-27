@@ -35,6 +35,17 @@ The harvester SHALL give each GitHub item the repository and one type as tags: `
 - **WHEN** the harvester maps a push, an opened pull request, a merged pull request and a release
 - **THEN** the last tag of each item is its type, after the name of the repository
 
+### Requirement: A merged pull request has its real title
+The harvester SHALL set the title of a merged pull request from one GitHub search for the latest merged public pull requests of the user, and SHALL send at most one search for each harvest. When the search fails or does not hold the pull request, a stored item SHALL keep its title, and a new item SHALL get its number and its repository as the title. A failed search SHALL add 1 to `event_stream_harvest_failures_total` and SHALL NOT stop the harvest.
+
+#### Scenario: The search holds the pull request
+- **WHEN** a harvest reads a merged pull request, and the search gives its title
+- **THEN** the item has this title, and its text holds the number and the repository
+
+#### Scenario: The search fails
+- **WHEN** GitHub refuses the search, and the store holds one of two merged pull requests with its real title
+- **THEN** the stored title stays, the new item has its number as the title, and the failure counter goes up by 1
+
 ### Requirement: The addresses of the feed are settings
 `home_page_url` SHALL be `SITE_URL`, and `feed_url` SHALL be `FEED_URL`. Without a value, each SHALL come from `APP_DOMAIN`. When both have a value, the response SHALL NOT hold `APP_DOMAIN`.
 

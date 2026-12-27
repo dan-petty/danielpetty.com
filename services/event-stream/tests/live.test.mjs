@@ -102,6 +102,18 @@ test("good data replaces the static text", async () => {
   assert.deepEqual(warnings, []);
 });
 
+test("the name of the repository goes only from the end of a title", async () => {
+  const texts = {
+    "fix: a bug in dan-petty/infra parser": "fix: a bug in dan-petty/infra parser",
+    "fix: a bug in dan-petty/infra-tools": "fix: a bug in dan-petty/infra-tools",
+    "Released v1.2.3 for dan-petty/infra": "Released v1.2.3",
+  };
+  for (const [title, text] of Object.entries(texts)) {
+    const { rows } = await show(feed(item("dan-petty/infra", 7, { title })));
+    assert.equal(rows[0][1].textContent, text);
+  }
+});
+
 test("each repository has one row, its newest, and the table has 6 rows at most", async () => {
   const names = ["a", "b", "a", "c", "d", "e", "f", "g"];
   const { rows } = await show(feed(...names.map((name, index) => item(`dan-petty/${name}`, 100 - index))));

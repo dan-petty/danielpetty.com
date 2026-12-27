@@ -22,6 +22,7 @@ The service computes the version of the static files from the relative path and 
 | Rule | Value |
 | --- | --- |
 | Items | Merged pull requests and releases from the public GitHub events. An item of another type or of another source is never in the feed. |
+| Title | A merged pull request has its real title. The public events hold no title, so each harvest that finds a merge sends one GitHub search for the 100 latest merged public pull requests of the user. When the search fails or does not hold the pull request, a stored title stays, and a new item gets `Merged pull request #<number> in <owner/name>`. A failed search adds 1 to `event_stream_harvest_failures_total`. |
 | Age and number | At most 14 days old, and at most the 50 newest items. |
 | Fields of an item | `id`, `url`, `title`, `content_text`, `date_published` and `tags`. |
 | Text | `content_text` repeats the title, because JSON Feed 1.1 requires a content field. The text of a release is not in the feed. |
@@ -103,7 +104,7 @@ The service serves Prometheus metrics at `/metrics` on port `METRICS_PORT` (defa
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `event_stream_harvest_last_success_timestamp_seconds` | gauge | `source` | Unix time of the last good harvest of the source. A harvest that gets no new items is a good harvest. The value is `0` until the first good harvest. |
-| `event_stream_harvest_failures_total` | counter | `source` | Number of harvests of the source that failed: a GitHub status other than `200`, a GitHub body that is not JSON, an HTTP or network error, or a feed status of 400 or more. A failure does not change the timestamp. |
+| `event_stream_harvest_failures_total` | counter | `source` | Number of failures of the source. A harvest fails on a GitHub status other than `200`, a GitHub body that is not JSON, an HTTP or network error, or a feed status of 400 or more, and it does not change the timestamp. A failed search for the titles of pull requests also adds 1, but its harvest completes and sets the timestamp. |
 | `event_stream_sse_clients` | gauge | none | Number of open streams on `/api/stream/events`. |
 
 The label `source` is `github` for the GitHub events. For each feed in `BLOG_RSS_URLS`, it is the host of the feed URL, so two feeds on one host share their series. When the service starts, each configured source exports its two series with the value `0`. Thus a source that never succeeds has a series. The client also exports `event_stream_harvest_failures_created` and its own process and Python series.
