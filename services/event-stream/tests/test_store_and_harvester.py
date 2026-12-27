@@ -1,10 +1,11 @@
 """Unit tests for SQLite storage and harvester event mapping."""
 
 import aiosqlite
+import httpx2
 import pytest
 
 from src.db import ActivityStore
-from src.harvester import _parse_github_event, _parse_github_push
+from src.harvester import ActivityHarvester, _parse_github_event, _parse_github_push
 from src.models import ActivityItem
 
 
@@ -156,3 +157,66 @@ def test_parse_github_pull_request(action: str, verb: str) -> None:
 def test_parse_github_pull_request_other_actions_skipped(action: str) -> None:
     """Pull request actions other than opened and merged are skipped."""
     assert _parse_github_event(_pull_request_event(action)) is None
+
+
+def _recording_harvester(
+    store: ActivityStore, seen: list[httpx2.URL], reply: httpx2.Response
+) -> ActivityHarvester:
+    """Return a GitHub harvester that records each request URL and answers with one reply."""
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request.url)
+        return reply
+
+    return ActivityHarvester(
+        store, github_username="dan-petty", transport=httpx2.MockTransport(handler)
+    )
+
+
+async def test_github_request_asks_for_100_events(tmp_path: pytest.TempPathFactory) -> None:
+    """One harvest sends one events request with the query parameter per_page=100."""
+    store = ActivityStore(str(tmp_path / "events.db"))
+    await store.initialize()
+    seen: list[httpx2.URL] = []
+    harvester = _recording_harvester(store, seen, httpx2.Response(200, json=[]))
+
+    assert await harvester.harvest_github() == 0
+
+    assert len(seen) == 1
+    assert str(seen[0]) == "https://api.github.com/users/dan-petty/events/public?per_page=100"
+    assert dict(seen[0].params) == {"per_page": "100"}
+
+
+async def test_failed_github_harvest_asks_for_100_events(tmp_path: pytest.TempPathFactory) -> None:
+    """A harvest that gets status 500 sends one request with per_page=100 and stores nothing."""
+    store = ActivityStore(str(tmp_path / "events.db"))
+    await store.initialize()
+    seen: list[httpx2.URL] = []
+    harvester = _recording_harvester(store, seen, httpx2.Response(500, text="server error"))
+
+    assert await harvester.harvest_github() == 0
+
+    assert len(seen) == 1
+    assert str(seen[0]) == "https://api.github.com/users/dan-petty/events/public?per_page=100"
+    assert dict(seen[0].params) == {"per_page": "100"}
+    assert await store.count() == 0
+
+
+async def test_github_merge_at_position_60_reaches_the_store(
+    tmp_path: pytest.TempPathFactory,
+) -> None:
+    """A merged pull request at position 60 of a 100-event answer is stored with pr-merged."""
+    merge = _pull_request_event("merged")
+    others = [{**_push_event(), "id": str(1000 + index)} for index in range(99)]
+    events = [*others[:59], merge, *others[59:]]
+
+    store = ActivityStore(str(tmp_path / "events.db"))
+    await store.initialize()
+    seen: list[httpx2.URL] = []
+    harvester = _recording_harvester(store, seen, httpx2.Response(200, json=events))
+
+    await harvester.harvest_github()
+
+    item = await store.get_by_id("gh-777666")
+    assert item is not None
+    assert "pr-merged" in item.tags

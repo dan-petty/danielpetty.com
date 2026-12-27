@@ -152,7 +152,7 @@ class ActivityHarvester:
 
         try:
             async with httpx2.AsyncClient(timeout=10.0, transport=self.transport) as client:
-                resp = await client.get(url, headers=headers)
+                resp = await client.get(url, headers=headers, params={"per_page": 100})
                 if resp.status_code != 200:
                     logger.warning("GitHub API returned status %d: %s", resp.status_code, resp.text)
                     metrics.HARVEST_FAILURES.labels(metrics.GITHUB_SOURCE).inc()
