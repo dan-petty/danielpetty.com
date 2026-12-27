@@ -25,8 +25,10 @@ function feedRow(item) {
   const repository = tags.find((tag) => REPOSITORY.test(tag));
   const link = URL.canParse(url) ? new URL(url) : null;
   const date = new Date(`${published.slice(0, 10)}T00:00:00Z`);
-  // The title ends with the name of the repository, which has a column of its own.
-  const text = title.replace(` in ${repository}`, "").replace(` for ${repository}`, "").trim();
+  // A release, or a merge with no known title, ends with the name of the repository, which has a
+  // column of its own.
+  const ending = [` in ${repository}`, ` for ${repository}`].find((end) => title.endsWith(end)) ?? "";
+  const text = title.slice(0, title.length - ending.length).trim();
   const known = tags.some((tag) => TYPES.includes(tag)) && repository !== undefined;
   const github = link?.protocol === "https:" && link.host === "github.com";
   if (!known || !github || Number.isNaN(date.getTime()) || text === "") {

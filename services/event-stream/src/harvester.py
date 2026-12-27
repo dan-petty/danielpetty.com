@@ -112,7 +112,8 @@ class ActivityHarvester:
 
     Each harvest of a source sets the metrics of that source (src.metrics). A
     harvest that completes sets the last success timestamp, also when it gets
-    no new items. A harvest that fails adds 1 to the failure counter.
+    no new items. A harvest that fails adds 1 to the failure counter. A failed
+    search for titles also adds 1, but its harvest completes.
     """
 
     def __init__(
@@ -157,7 +158,7 @@ class ActivityHarvester:
             )
             resp.raise_for_status()
             return {found["html_url"]: found["title"] for found in resp.json()["items"]}
-        except (httpx2.HTTPError, OSError, ValueError, KeyError) as exc:
+        except (httpx2.HTTPError, OSError, ValueError, KeyError, TypeError) as exc:
             logger.error("Failed to search the titles of the pull requests: %s", exc)
             metrics.HARVEST_FAILURES.labels(metrics.GITHUB_SOURCE).inc()
             return {}

@@ -104,7 +104,7 @@ The service serves Prometheus metrics at `/metrics` on port `METRICS_PORT` (defa
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `event_stream_harvest_last_success_timestamp_seconds` | gauge | `source` | Unix time of the last good harvest of the source. A harvest that gets no new items is a good harvest. The value is `0` until the first good harvest. |
-| `event_stream_harvest_failures_total` | counter | `source` | Number of harvests of the source that failed: a GitHub status other than `200`, a GitHub body that is not JSON, an HTTP or network error, or a feed status of 400 or more. A failure does not change the timestamp. |
+| `event_stream_harvest_failures_total` | counter | `source` | Number of failures of the source. A harvest fails on a GitHub status other than `200`, a GitHub body that is not JSON, an HTTP or network error, or a feed status of 400 or more, and it does not change the timestamp. A failed search for the titles of pull requests also adds 1, but its harvest completes and sets the timestamp. |
 | `event_stream_sse_clients` | gauge | none | Number of open streams on `/api/stream/events`. |
 
 The label `source` is `github` for the GitHub events. For each feed in `BLOG_RSS_URLS`, it is the host of the feed URL, so two feeds on one host share their series. When the service starts, each configured source exports its two series with the value `0`. Thus a source that never succeeds has a series. The client also exports `event_stream_harvest_failures_created` and its own process and Python series.

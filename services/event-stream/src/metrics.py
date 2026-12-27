@@ -15,7 +15,7 @@ HARVEST_LAST_SUCCESS = Gauge(
 )
 HARVEST_FAILURES = Counter(
     "event_stream_harvest_failures_total",
-    "Harvests of the source that failed.",
+    "Harvests of the source that failed, and failed searches for pull request titles.",
     ["source"],
 )
 SSE_CLIENTS = Gauge(

@@ -95,6 +95,9 @@ async def test_one_search_reads_only_public_merged_work_of_the_user(store: Activ
 
     [search] = github.searches
     assert set(search.url.params["q"].split()) == {f"author:{USER}", "is:pr", "is:merged", "is:public"}
+    assert search.url.params["sort"] == "updated"
+    assert search.url.params["order"] == "desc"
+    assert search.url.params["per_page"] == "100"
     assert search.headers["Authorization"] == "token t"
 
 
@@ -113,8 +116,10 @@ async def test_no_merge_sends_no_search(store: ActivityStore) -> None:
         lambda: httpx2.Response(403, json={"message": "rate limit"}),
         lambda: httpx2.Response(200, text="<html>"),
         lambda: httpx2.Response(200, json={"message": "no items"}),
+        lambda: httpx2.Response(200, json={"items": None}),
+        lambda: httpx2.Response(200, json=[]),
     ],
-    ids=["refused", "rate-limit", "not-json", "no-items"],
+    ids=["refused", "rate-limit", "not-json", "no-items", "null-items", "list"],
 )
 async def test_failed_search_keeps_titles_and_saves_items(store: ActivityStore, search: Reply) -> None:
     """A failed search counts as a failure. A stored title stays, and a new item gets the number."""
@@ -124,6 +129,7 @@ async def test_failed_search_keeps_titles_and_saves_items(store: ActivityStore, 
     items = await _harvest(store, GitHub([_event("merged", 7), _event("merged", 9)], search))
 
     assert items["merged-7"].title == TITLE
+    assert items["merged-7"].content == f"{FALLBACK}."
     assert items["merged-9"].title == f"Merged pull request #9 in {REPOSITORY}"
     assert _failures() == before + 1
 
