@@ -3,7 +3,7 @@
 Lightweight, asynchronous event aggregator and ActivityPub actor for [danielpetty.com](https://danielpetty.com).
 
 ## Features
-- **Activity Harvester**: Ingests public GitHub activity (`dan-petty`): pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`) and releases (`ReleaseEvent`). It also ingests RSS/Atom articles. The last tag of each GitHub item is its type: `push`, `pr-opened`, `pr-merged` or `release`.
+- **Activity Harvester**: Ingests public GitHub activity (`dan-petty`): pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`) and releases (`ReleaseEvent`). One harvest reads up to 100 GitHub events in one request (`per_page=100`). It also ingests RSS/Atom articles. The last tag of each GitHub item is its type: `push`, `pr-opened`, `pr-merged` or `release`.
 - **ActivityPub Actor**: Implements W3C ActivityPub / ActivityStreams 2.0 actor (`/users/dan`), WebFinger (`/.well-known/webfinger`), and OrderedCollection outbox (`/users/dan/outbox`).
 - **Real-Time Stream**: Live Server-Sent Events (SSE) feed (`/api/stream/events`) and JSON Feed v1.1 of the recent public work (`/feed.json`).
 - **Timeline Web Interface**: Responsive timeline UI for public visitors, in a light and a dark form. Jinja2 templates in `src/templates` render the timeline page and the note pages, with autoescape on. The look comes from the design base in `src/static/design` (README.md of the repository, "Design Base of the Pages"). `src/static/style.css` holds only the rules that the base does not give.
