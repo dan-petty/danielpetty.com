@@ -62,15 +62,18 @@ class ActivityStore:
             await db.executescript(SCHEMA)
             await db.commit()
 
-    async def save_activity(self, item: ActivityItem) -> bool:
-        """Store an activity entry idempotently. Returns True if inserted, False if duplicate."""
+    async def save_activity(self, item: ActivityItem, *, keep_text: bool = False) -> bool:
+        """Store an activity entry idempotently. Returns True if inserted, False if duplicate.
+
+        With ``keep_text``, an entry that is in the store keeps its title and its content.
+        """
         query = """
         INSERT INTO activities (
             id, source, source_id, title, content, url, published_at, tags_json, media_json
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(source, source_id) DO UPDATE SET
-            title=excluded.title,
-            content=excluded.content,
+            title=CASE WHEN ? THEN title ELSE excluded.title END,
+            content=CASE WHEN ? THEN content ELSE excluded.content END,
             url=excluded.url,
             tags_json=excluded.tags_json
         """
@@ -87,6 +90,8 @@ class ActivityStore:
                     item.published_at,
                     json.dumps(item.tags),
                     json.dumps(item.media_urls),
+                    keep_text,
+                    keep_text,
                 ),
             )
             await db.commit()
