@@ -3,6 +3,7 @@ _commit: v0.28.1
 _src_path: https://github.com/dan-petty/github-workflows.git
 code_owner: '@dan-petty'
 extra_labels: {}
+pages_site_path: site
 pages_workflow: true
 release_flow: false
 scope_descriptions:
