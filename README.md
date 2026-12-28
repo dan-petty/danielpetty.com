@@ -683,7 +683,7 @@ version.
 
 ## CI Checks
 
-The workflow `CI Quality Gate` (`.github/workflows/ci.yml`) runs for each pull request into `main`, each push to `main` and each manual run. The job `CI gate` gives one result for the workflow: it fails when a job of the workflow fails or is cancelled. `github/repository.yaml` declares it as a required check of `main`.
+The workflow `CI Quality Gate` (`.github/workflows/ci.yml`) runs for each pull request into `main`, each push to `main` and each manual run. The job `CI gate` gives one result for the workflow: it fails when a job of the workflow fails or is cancelled. The ruleset `main` requires it: the OpenTofu root `tf/github/dan-petty` of dan-petty/homelab holds this ruleset.
 
 The K8s checks include `scripts/test-alerts.sh` and `make k8s-policy`. `make k8s-policy` unit-tests the Rego policies of `policy/` with `conftest verify`, and then checks `kustomize build k8s` as one input with `conftest test --combine`.
 

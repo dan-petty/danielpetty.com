@@ -1,9 +1,7 @@
 name: Pages
 
-# Publish the static front page of site/ on GitHub Pages on push to main and manual dispatch, via
-# dan-petty/github-workflows. The paths and site-path are a temporary edit of a file of the
-# template: keep them at a `copier update` until the template asks for the folder
-# (dan-petty/github-workflows#319).
+# Publish the static site in the folder of site-path on GitHub Pages on push to main and manual
+# dispatch, via dan-petty/github-workflows.
 on:
   push:
     branches:
@@ -24,7 +22,7 @@ jobs:
     name: Pages
     # The pin of a long tag can be longer than 120 characters.
     # yamllint disable-line rule:line-length
-    uses: dan-petty/github-workflows/.github/workflows/pages.yml@df6c74b53be8b120d88e0fca8e98492cafb630cc # v0.27.1
+    uses: dan-petty/github-workflows/.github/workflows/pages.yml@52fb6a903336fd75182d2a96d4df08c8e61d5ca0 # v0.28.1
     permissions:
       contents: read # Check out the repository.
       pages: write # Deploy the built site to GitHub Pages.
