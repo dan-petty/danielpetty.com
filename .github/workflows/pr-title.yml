@@ -22,7 +22,7 @@ jobs:
     name: PR title
     # The pin of a long tag can be longer than 120 characters.
     # yamllint disable-line rule:line-length
-    uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@52fb6a903336fd75182d2a96d4df08c8e61d5ca0 # v0.28.1
+    uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@6afffcd0a7fece08aebb75e39ccd77f74128b8b8 # v0.28.2
     permissions:
       contents: read # Check out the repository.
     with:
