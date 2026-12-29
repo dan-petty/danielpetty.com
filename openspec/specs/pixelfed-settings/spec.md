@@ -77,3 +77,10 @@ After the live-host steps, the count of keys with the name `client-check` that a
 #### Scenario: The count is not 0
 - **WHEN** the count command prints a number above 0
 - **THEN** the agent runs the revoke command of `README.md` one more time and the count command again, and when the second count is not 0 it stops, files the item and makes no third revoke
+
+### Requirement: Horizon Liveness Probe Timeout
+Deployment `pixelfed-horizon` in `k8s/pixelfed/deployment.yaml` SHALL configure `livenessProbe.timeoutSeconds: 15` and `livenessProbe.periodSeconds: 30` for `gosu www-data php artisan horizon:status`.
+
+#### Scenario: Rendered Pixelfed manifest passes policy checks
+- **WHEN** `make k8s-policy` runs on the repository
+- **THEN** `kustomize build k8s` renders `timeoutSeconds: 15` and `periodSeconds: 30` on `pixelfed-horizon` and all policy checks exit 0

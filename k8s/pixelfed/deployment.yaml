@@ -401,8 +401,8 @@ spec:
                 - artisan
                 - horizon:status
             initialDelaySeconds: 15
-            periodSeconds: 15
-            timeoutSeconds: 5
+            periodSeconds: 30
+            timeoutSeconds: 15
           volumeMounts:
             - name: env-dir
               mountPath: /var/www/.env
