@@ -191,7 +191,7 @@ They are two policies, because the cluster refuses a policy that has the type `I
 To move the primary by hand, run `kubectl cnpg promote pixelfed-db <instance> -n danielpetty-com-pixelfed`, where `<instance>` is the ready replica.
 Then `kubectl -n danielpetty-com-pixelfed get clusters.postgresql.cnpg.io pixelfed-db` shows two ready instances and the new primary.
 The path `/api/service/health-check` reads no database. To prove that Pixelfed reads the database, request `https://pixelfed-danielpetty-com.example.com/<random-name>`, with a name of 8 lowercase letters that no user has: the answer is 404 when Pixelfed reads the database, and a 5xx status when it cannot.
-The local Compose development stack runs PostgreSQL 17 on `postgres:17-alpine`.
+The local Compose development stack runs PostgreSQL 19 on `postgres:19-alpine`.
 
 ### Valkey on the Cluster (`pixelfed-valkey`)
 The hosted deployment runs Valkey on the cluster for `pixelfed-valkey`.
@@ -312,5 +312,5 @@ Services publish ports directly to loopback (`127.0.0.1`):
 - `event-stream` listens on `http://127.0.0.1:8000`
 - `pixelfed-app` listens on `http://127.0.0.1:8080`
 
-The data stores run PostgreSQL 17 (`postgres:17-alpine`) and Valkey (`valkey/valkey:8-alpine`), matching the majors of the hosted cluster.
+The data stores run PostgreSQL 19 (`postgres:19-alpine`) and Valkey (`valkey/valkey:8-alpine`). The PostgreSQL major does not match the hosted cluster, which runs PostgreSQL 18.
 The stack has no TLS or reverse proxy.

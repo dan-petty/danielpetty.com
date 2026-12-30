@@ -113,7 +113,7 @@ services:
       - pixelfed-app
 
   # ----------------------------------------------------------------------------
-  # Pixelfed Database (PostgreSQL 17)
+  # Pixelfed Database (PostgreSQL 19)
   # ----------------------------------------------------------------------------
   pixelfed-db:
     image: postgres:19-alpine@sha256:89b4108c50afe016d8515d3476fe68f73c8b2a316d445b08498e14e74451448e
@@ -124,7 +124,9 @@ services:
       POSTGRES_USER: ${DB_USERNAME:-pixelfed}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # PostgreSQL 18 and later keep the data in /var/lib/postgresql/<major>/docker,
+      # so the volume mounts the parent directory.
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-pixelfed}"]
       interval: 10s
