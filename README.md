@@ -1,28 +1,28 @@
-# danielpetty.com — Front Page and Personal Fediverse Server
+# danielpetty.com
 
 [![CI](https://github.com/dan-petty/danielpetty.com/actions/workflows/ci.yml/badge.svg)](https://github.com/dan-petty/danielpetty.com/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-This repository holds the front page of Daniel Petty and a personal containerized Fediverse server. The server combines a real-time **Personal Event Stream** (aggregating public internet activity and exposing an ActivityPub actor) with a **Pixelfed** photo-sharing instance.
+This is the source of my website, [danielpetty.com](https://danielpetty.com/), and of a small personal server that I run on Kubernetes. The server has two parts: an event stream that collects my public activity, such as GitHub merges and releases, and a [Pixelfed](https://pixelfed.org/) photo gallery. Both can speak [ActivityPub](https://www.w3.org/TR/activitypub/), the open standard behind Mastodon.
 
-> **Status:** GitHub Pages serves the front page at [dan-petty.github.io/danielpetty.com](https://dan-petty.github.io/danielpetty.com/). The page is made for the address `https://danielpetty.com/`, which works when GitHub Pages and its DNS records are set for it. The server is not public, except for the path of the JSON Feed ([Planned Public Addresses](#planned-public-addresses)). It runs on a temporary host with federation off. To run it on a workstation, see [Local Development Stack](#local-development-stack).
+**What's live today:** GitHub Pages serves the website, and its list of recent work comes from the event stream. The rest of the server is still private, and federation is off until it moves to its final address ([Planned Public Addresses](#planned-public-addresses)). You can run all of it on your own computer with the [Local Development Stack](#local-development-stack).
 
 ---
 
 ## Overview & Capabilities
 
-The front page is static and is complete with no server of this repository (the section "Front Page"). Only its list of recent work comes from the event stream. The server has two parts:
+The front page is static, so it works even when the server is down (see [Front Page](#front-page)). The server has two parts:
 
 1. **Personal Event Stream (`event-stream`)**:
-   - **Activity Harvester**: Continuously tracks and indexes public internet activity, including GitHub pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`), and releases (`ReleaseEvent`) (`dan-petty`), blog/article RSS feeds, and micro-notes.
-   - **ActivityPub Actor (`@dan@danielpetty.com`)**: Full W3C ActivityStreams 2.0 OrderedCollection outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and RFC 7033 WebFinger support. Each object (`/objects/<id>`), activity (`/activities/<id>`) and note page (`/notes/<id>`) that the outbox emits resolves. The actor is read-only: it has no inbox, so you cannot follow it.
+   - **Activity Harvester**: Collects public activity: GitHub pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`), and releases (`ReleaseEvent`) (`dan-petty`), RSS feeds of articles, and short notes.
+   - **ActivityPub Actor (`@dan@danielpetty.com`)**: An ActivityStreams 2.0 outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and WebFinger (RFC 7033). Each object (`/objects/<id>`), activity (`/activities/<id>`) and note page (`/notes/<id>`) that the outbox emits resolves. The actor is read-only: it has no inbox, so you cannot follow it.
    - **Real-Time Stream**: Server-Sent Events (`/api/stream/events`) and JSON Feed v1.1 (`/feed.json`) syndication.
-   - **Interactive Timeline**: A responsive timeline that shows live events to web visitors. It has the look of the design base (the section "Design Base of the Pages"), in a light and a dark form.
+   - **Timeline**: A page that shows new events as they come in. It has the look of the design base (the section "Design Base of the Pages"), in a light and a dark form.
    - **Content-Security-Policy**: The app sets the policy on each of its responses, so the policy holds behind Traefik or on local development. The only outside origins are the two of Google Fonts: `https://fonts.googleapis.com` for the font style sheet and `https://fonts.gstatic.com` for the font files. The timeline shows activity text as text and links only `http:` and `https:` URLs.
 
 2. **Pixelfed Image Server (`pixelfed-app`)**:
    - Photo-sharing platform for `pixelfed.danielpetty.com`. Federation is off until the move to that domain.
-   - Complete background processing via Laravel Horizon (`pixelfed-worker`) and periodic task scheduling (`pixelfed-scheduler`).
+   - Background jobs run in Laravel Horizon (`pixelfed-worker`), and timed jobs in `pixelfed-scheduler`.
    - Backed by PostgreSQL 19 and Valkey.
 
 ---
@@ -55,7 +55,7 @@ graph TD
 
 ## Hosted Deployment
 
-The authoritative hosted deployment runs on the k3s cluster at `danielpetty-com.<domain>`.
+The server runs on my k3s cluster at `danielpetty-com.<domain>`.
 
 ### Ingress & Traffic Flow
 1. **Cloudflare Edge**: Terminates external TLS and routes requests through the Cloudflare wildcard tunnel (`*.<domain>`).
@@ -163,7 +163,7 @@ Every Prometheus alert rule sets `severity` (`warning` or `critical`) and links 
 Docker Compose provides the local development stack for testing on a workstation.
 
 ### 1. Prerequisites
-- Docker Engine $\ge 24.0$ with Docker Compose v2.
+- Docker Engine 24.0 or later, with Docker Compose v2.
 
 ### 2. Configuration
 Copy the two example configuration files:
