@@ -23,7 +23,7 @@ The front page is static and is complete with no server of this repository (the 
 2. **Pixelfed Image Server (`pixelfed-app`)**:
    - Photo-sharing platform for `pixelfed.danielpetty.com`. Federation is off until the move to that domain.
    - Complete background processing via Laravel Horizon (`pixelfed-worker`) and periodic task scheduling (`pixelfed-scheduler`).
-   - Backed by PostgreSQL 17 and Valkey.
+   - Backed by PostgreSQL 19 and Valkey.
 
 ---
 
@@ -43,7 +43,7 @@ graph TD
         subgraph "Pixelfed Stack"
             PixelfedApp --> PixelfedWorker["Pixelfed Worker (Horizon)"]
             PixelfedApp --> PixelfedCron["Pixelfed Scheduler"]
-            PixelfedApp --> PixelfedDB[(PostgreSQL 17)]
+            PixelfedApp --> PixelfedDB[(PostgreSQL 19)]
             PixelfedApp --> PixelfedRedis[(Valkey)]
             PixelfedWorker --> PixelfedDB
             PixelfedWorker --> PixelfedRedis
@@ -197,7 +197,76 @@ Verify service health. `pixelfed-app` shows `healthy` when the first-time setup 
 make status
 ```
 
-### 4. Create the Pixelfed Admin Account
+### 4. Upgrade an Old Local Database Volume
+
+`pixelfed-db` runs PostgreSQL 19. From version 18, the official image keeps its data in
+`/var/lib/postgresql/<major>/docker`, so the volume `postgres_data` mounts `/var/lib/postgresql`.
+An old local volume holds the data of the old major version at its root. PostgreSQL 19 does not start with that
+data: the container stops with status 1 and prints
+`there appears to be PostgreSQL data in: /var/lib/postgresql`. The steps below dump the old data,
+remove the old volume and load the dump into the new database.
+
+1. Run these commands in one shell in the repository root. The shell
+   reads the database credentials from `.env`, so no password goes into the text or the shell history:
+
+   ```bash
+   set -a; . ./.env; set +a
+   docker volume ls --filter name=postgres_data
+   VOLUME=<the volume name that the command prints>
+   ```
+
+   Docker Compose adds the name of the project to the volume, for example
+   `danielpettycom_postgres_data`.
+
+2. Dump the old database with the old image, which reads the volume at the old path. Use the major
+   version of the image that made the volume:
+
+   ```bash
+   docker run --rm \
+     -v "$VOLUME:/var/lib/postgresql/data:ro" \
+     -e PGPASSWORD="$DB_PASSWORD" \
+     postgres:17-alpine \
+     pg_dump --username="$DB_USERNAME" --dbname="$DB_DATABASE" > postgres_data.dump
+   ```
+
+3. Check that the dump is complete. The last line of the output is
+   `PostgreSQL database dump complete`:
+
+   ```bash
+   tail -n 5 postgres_data.dump
+   ```
+
+   When the line is absent, stop here: the dump is not complete, and the old volume stays as it is.
+
+4. Stop the stack and remove the old volume. PostgreSQL 19 makes a new volume with its own layout:
+
+   ```bash
+   docker compose down
+   docker volume rm "$VOLUME"
+   ```
+
+5. Start `pixelfed-db` alone, with an empty volume, and wait until it is healthy:
+
+   ```bash
+   docker compose up --wait pixelfed-db
+   ```
+
+6. Load the dump into the new database:
+
+   ```bash
+   docker compose exec -T pixelfed-db \
+     psql --username="$DB_USERNAME" --dbname="$DB_DATABASE" < postgres_data.dump
+   ```
+
+7. Start the full stack, and check the data and the health of each service. Delete `postgres_data.dump`
+   when the stack is right.
+
+   ```bash
+   make up
+   make status
+   ```
+
+### 5. Create the Pixelfed Admin Account
 Create your initial admin account. The command asks for the account details. Answer `yes` to make the account an admin:
 
 ```bash

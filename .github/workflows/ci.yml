@@ -109,6 +109,11 @@ jobs:
       - name: Pull Service Images
         run: docker compose pull --ignore-buildable
 
+      # Start the database, the cache and the event stream, so that a major image that refuses its
+      # mount or fails its health check stops the job. The other services wait for these.
+      - name: Start Compose Services
+        run: docker compose up --wait pixelfed-db pixelfed-redis event-stream
+
       # The tiler of the gallery runs in the Pixelfed image, so its test runs in the same image.
       - name: Test Gallery Tiler
         run: make test-gallery-tiler
