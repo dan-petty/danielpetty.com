@@ -218,19 +218,23 @@ remove the old volume and load the dump into the new database.
    Docker Compose adds the name of the project to the volume, for example
    `danielpettycom_postgres_data`.
 
-2. Dump the old database with the old image, which reads the volume at the old path. Use the major
-   version of the image that made the volume:
+2. Stop the stack, start the old database server on the volume at the old path, and dump the
+   database. Use the major version of the image that made the volume:
 
    ```bash
-   docker run --rm \
-     -v "$VOLUME:/var/lib/postgresql/data:ro" \
-     -e PGPASSWORD="$DB_PASSWORD" \
-     postgres:17-alpine \
+   docker compose down
+   docker run -d --name pixelfed-db-old \
+     -v "$VOLUME:/var/lib/postgresql/data" \
+     postgres:17-alpine
+   until docker exec pixelfed-db-old pg_isready --quiet --host=127.0.0.1; do sleep 1; done
+   docker exec pixelfed-db-old \
      pg_dump --username="$DB_USERNAME" --dbname="$DB_DATABASE" > postgres_data.dump
    ```
 
-3. Check that the dump is complete. The last line of the output is
-   `PostgreSQL database dump complete`:
+   When the server does not start, press Ctrl+C and read `docker logs pixelfed-db-old`.
+
+3. Check that the dump is complete. The output holds the line
+   `-- PostgreSQL database dump complete`:
 
    ```bash
    tail -n 5 postgres_data.dump
@@ -238,10 +242,10 @@ remove the old volume and load the dump into the new database.
 
    When the line is absent, stop here: the dump is not complete, and the old volume stays as it is.
 
-4. Stop the stack and remove the old volume. PostgreSQL 19 makes a new volume with its own layout:
+4. Remove the old server and the old volume. PostgreSQL 19 makes a new volume with its own layout:
 
    ```bash
-   docker compose down
+   docker rm --force pixelfed-db-old
    docker volume rm "$VOLUME"
    ```
 
@@ -255,7 +259,7 @@ remove the old volume and load the dump into the new database.
 
    ```bash
    docker compose exec -T pixelfed-db \
-     psql --username="$DB_USERNAME" --dbname="$DB_DATABASE" < postgres_data.dump
+     psql --set=ON_ERROR_STOP=1 --username="$DB_USERNAME" --dbname="$DB_DATABASE" < postgres_data.dump
    ```
 
 7. Start the full stack, and check the data and the health of each service. Delete `postgres_data.dump`
