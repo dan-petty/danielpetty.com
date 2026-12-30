@@ -656,6 +656,7 @@ The folder `site/` holds the front page: plain HTML, CSS and SVG, with one small
 | :--- | :--- |
 | `index.html` | The page |
 | `devsecops.html` | The page of the service "DevSecOps and compliance". The front page links it. |
+| `kubernetes.html` | The page of the service "Kubernetes that costs less to run". The front page links it. |
 | `404.html` | The page for an address that does not exist |
 | `assets/design/` | The design base with its font files. Do not edit it. |
 | `assets/site.css` | The styles that the design base does not give |
