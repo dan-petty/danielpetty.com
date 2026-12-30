@@ -29,14 +29,16 @@ BASE = SITE / "assets" / "design"
 STYLESHEET = SITE / "assets" / "site.css"
 INDEX = SITE / "index.html"
 NOT_FOUND = SITE / "404.html"
-PAGES = (INDEX, NOT_FOUND)
+DEVSECOPS = SITE / "devsecops.html"
+SERVICE_PAGES = (DEVSECOPS,)
+PAGES = (INDEX, NOT_FOUND, *SERVICE_PAGES)
 ADDRESS = "https://danielpetty.com/"
 POLICY = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
     "base-uri 'none'; form-action 'none'"
 )
 # Only the front page reads the public feed.
-POLICIES = {INDEX: f"{POLICY}; connect-src https://api.danielpetty.com", NOT_FOUND: POLICY}
+POLICIES = {INDEX: f"{POLICY}; connect-src https://api.danielpetty.com", NOT_FOUND: POLICY} | dict.fromkeys(SERVICE_PAGES, POLICY)
 
 
 class _Document(HTMLParser):
@@ -244,11 +246,50 @@ def test_link_preview_gives_absolute_addresses_and_the_true_size() -> None:
     assert document.meta("description") == document.meta("twitter:description")
 
 
+@pytest.mark.parametrize("page", SERVICE_PAGES, ids=lambda page: page.name)
+def test_service_page_has_its_own_address_title_and_description(page: Path) -> None:
+    """A search engine and a link preview show the service, not the front page."""
+    document = _Document(page)
+    front = _Document(INDEX)
+    title = re.search(r"<title>(.*?)</title>", page.read_text(encoding="utf-8"))
+    description = document.meta("description")
+
+    assert title is not None
+    assert document.meta("og:title") == document.meta("twitter:title") == title.group(1)
+    assert title.group(1) != front.meta("og:title")
+    assert document.meta("og:description") == document.meta("twitter:description") == description
+    assert description != front.meta("description")
+    assert 0 < len(description) <= 160
+    assert document.values("link", "href")[0] == document.meta("og:url") == f"{ADDRESS}{page.name}"
+
+
+@pytest.mark.parametrize("page", SERVICE_PAGES, ids=lambda page: page.name)
+def test_service_page_explains_the_work_with_no_script(page: Path) -> None:
+    """The page has the problem, the approach, an example and the contact, and the front page links it."""
+    document = _Document(page)
+    ids = [attrs["id"] for tag, attrs in document.tags if tag == "section"]
+    targets = {a.removeprefix("#") for a in document.values("a", "href") if a.startswith("#")}
+    front_ids = {attrs["id"] for _, attrs in _Document(INDEX).tags if "id" in attrs}
+    front_targets = {a[3:] for a in document.values("a", "href") if a.startswith("./#")}
+
+    assert [i for i in ids if i in ("problem", "approach", "example", "contact")] == [
+        "problem",
+        "approach",
+        "example",
+        "contact",
+    ]
+    assert "script" not in [tag for tag, _ in document.tags]
+    assert "mailto:contact@danielpetty.com" in document.values("a", "href")
+    assert targets - {attrs["id"] for _, attrs in document.tags if "id" in attrs} == set()
+    assert front_targets - front_ids == set()
+    assert _Document(INDEX).values("a", "href").count(page.name) == 1
+
+
 def test_crawler_files_name_the_final_address() -> None:
-    """`robots.txt` names the sitemap, and the sitemap holds the one address of the site."""
+    """`robots.txt` names the sitemap, and the sitemap holds each page that a visitor can find."""
     sitemap = ElementTree.parse(SITE / "sitemap.xml")
     addresses = [node.text for node in sitemap.iter() if node.tag.endswith("}loc")]
 
     assert f"Sitemap: {ADDRESS}sitemap.xml" in (SITE / "robots.txt").read_text(encoding="utf-8")
-    assert addresses == [ADDRESS]
+    assert addresses == [ADDRESS, *(f"{ADDRESS}{page.name}" for page in SERVICE_PAGES)]
     assert _Document(NOT_FOUND).meta("robots") == "noindex"

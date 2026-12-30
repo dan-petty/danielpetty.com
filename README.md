@@ -655,6 +655,7 @@ The folder `site/` holds the front page: plain HTML, CSS and SVG, with one small
 | File | Content |
 | :--- | :--- |
 | `index.html` | The page |
+| `devsecops.html` | The page of the service "DevSecOps and compliance". The front page links it. |
 | `404.html` | The page for an address that does not exist |
 | `assets/design/` | The design base with its font files. Do not edit it. |
 | `assets/site.css` | The styles that the design base does not give |
@@ -668,7 +669,7 @@ To see the page on a workstation, run this command and open `http://127.0.0.1:80
 python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-- **Facts**: [resume.yaml](https://github.com/dan-petty/resume/blob/main/resume.yaml) is the source of each job title, date and certification. When it changes, change the page also. The page does not name the present client.
+- **Facts**: [resume.yaml](https://github.com/dan-petty/resume/blob/main/resume.yaml) is the source of each job title, date and certification, and of the work that a service page describes. When it changes, change the pages also. No page names the present client.
 - **Addresses**: Each link to a file of the site is relative, so the page works on the address of GitHub Pages and on the domain. The canonical link, the preview tags and the sitemap name `https://danielpetty.com/`.
 - **404 page**: GitHub Pages also shows it for an address with two or more levels, such as `/a/b`. Its relative links then find no style sheet, so the visitor sees plain text and the link to the domain.
 - **Policy**: Each page has a Content-Security-Policy that permits only files of its own origin. The policy of `index.html` also permits one connection, to `https://api.danielpetty.com`. The page has no cookie and no tracking.
@@ -684,7 +685,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 - **Copies of color values**: `favicon.svg` and the `theme-color` tags cannot read CSS variables, so they hold copies of `--color-accent` and `--color-bg`. When these tokens change, change the copies.
 - **Preview image**: The image is a picture in the dark theme, with the styles and the line art of the page. When the picture changes, give the file a new name, because other sites keep the old picture.
 
-`make test` checks the links, the policy, the preview tags and the styles of the two pages (`services/event-stream/tests/test_front_page.py`). `make test-front-page` runs the script with good data and with each failure (`services/event-stream/tests/live.test.mjs`). It needs Node.
+`make test` checks the links, the policy, the preview tags and the styles of the pages (`services/event-stream/tests/test_front_page.py`). `make test-front-page` runs the script with good data and with each failure (`services/event-stream/tests/live.test.mjs`). It needs Node.
 
 ## Design Base of the Pages
 

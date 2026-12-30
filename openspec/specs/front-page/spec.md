@@ -99,3 +99,20 @@ The HTML SHALL hold a sentence with a link to the GitHub profile, and one senten
 - **WHEN** a test reads the section with the id `services` of `site/index.html`
 - **THEN** its cards are "DevSecOps and compliance", "Kubernetes that costs less to run", "CI/CD and developer platforms" and "Cloud moves without downtime"
 - **AND** the menu has a link to `#services`
+
+### Requirement: A service page explains one service
+A service page of `site/` SHALL have a section for the problem, the approach, an example and the contact, in this order. It SHALL describe work that `resume.yaml` of dan-petty/resume or a public repository supports. It SHALL have no script and SHALL name no client and no price. The front page SHALL link to it.
+
+#### Scenario: The page has the four sections
+- **WHEN** a test reads `site/devsecops.html`
+- **THEN** its sections `problem`, `approach`, `example` and `contact` are in this order
+- **AND** the page has a link to `mailto:contact@danielpetty.com` and no `script` element
+- **AND** `site/index.html` has one link to `devsecops.html`
+
+### Requirement: A service page has its own search data
+A service page SHALL have its own title, description and canonical link, and the sitemap SHALL hold its address. Its preview tags SHALL have the same title, description and address.
+
+#### Scenario: The search data of the page
+- **WHEN** a test reads `site/devsecops.html`, `site/index.html` and `site/sitemap.xml`
+- **THEN** the title and the description differ from those of the front page, and the description has 160 characters at most
+- **AND** the canonical link, `og:url` and one entry of the sitemap are `https://danielpetty.com/devsecops.html`
