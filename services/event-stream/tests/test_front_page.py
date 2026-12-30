@@ -184,9 +184,37 @@ def test_hero_tells_who_what_availability_and_contact() -> None:
     hero = text[text.index('id="top"') : text.index("</section>")]
 
     assert re.search(r"<h1[^>]*>Daniel Petty</h1>", hero)
-    assert "cloud and DevOps engineer" in hero
+    assert "DevSecOps engineer and cloud consultant" in hero
     assert "Available for hire" in hero
     assert 'href="mailto:contact@danielpetty.com"' in hero
+
+
+def test_services_section_tells_what_work_the_owner_takes_on() -> None:
+    """The section has one card for each of the four services, and the menu links to it."""
+    text = INDEX.read_text(encoding="utf-8")
+    start = text.index('<section id="services"')
+    section = text[start : text.index("</section>", start)]
+    menu = text[text.index('<ul class="phosphor-menu__list">') : text.index('id="top"')]
+
+    assert ">How I can help</h2>" in section
+    assert "I take on projects as an independent consultant." in section
+    assert re.findall(r"<h3>(.*?)</h3>", section) == [
+        "DevSecOps and compliance",
+        "Kubernetes that costs less to run",
+        "CI/CD and developer platforms",
+        "Cloud moves without downtime",
+    ]
+    assert 'href="#services"' in menu
+
+
+def test_title_and_preview_titles_agree() -> None:
+    """A search result and a link preview show the same title, which names the work."""
+    document = _Document(INDEX)
+    title = re.search(r"<title>(.*?)</title>", INDEX.read_text(encoding="utf-8"))
+
+    assert title is not None
+    assert title.group(1) == "Daniel Petty: DevSecOps engineer and cloud consultant"
+    assert document.meta("og:title") == document.meta("twitter:title") == title.group(1)
 
 
 def test_each_link_inside_the_page_has_its_target() -> None:
