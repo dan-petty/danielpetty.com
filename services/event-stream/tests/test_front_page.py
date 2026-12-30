@@ -8,7 +8,7 @@ import re
 import struct
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree
 
 import pytest
@@ -74,6 +74,13 @@ class _Document(HTMLParser):
             if tag == "link" and attrs.get("rel") != "canonical"
         ]
         return links + [attrs["src"] for _, attrs in self.tags if "src" in attrs]
+
+
+def reported_pages(links: list[str]) -> list[str]:
+    """Return the page address that each link to a new issue of this repository gives in its text."""
+    issues = "https://github.com/dan-petty/danielpetty.com/issues/new?"
+    texts = [parse_qs(urlsplit(link).query)["body"][0] for link in links if link.startswith(issues)]
+    return [text.removeprefix("Page: ") for text in texts]
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)
@@ -245,6 +252,14 @@ def test_link_preview_gives_absolute_addresses_and_the_true_size() -> None:
     assert 0 < len(document.meta("description")) <= 160
     assert document.meta("description") == document.meta("og:description")
     assert document.meta("description") == document.meta("twitter:description")
+
+
+@pytest.mark.parametrize("page", (INDEX, *SERVICE_PAGES), ids=lambda page: page.name)
+def test_page_has_one_report_link_with_its_own_address(page: Path) -> None:
+    """A footer that a new page copies must not send a report about another page."""
+    document = _Document(page)
+
+    assert reported_pages(document.values("a", "href")) == [document.meta("og:url")]
 
 
 @pytest.mark.parametrize("page", SERVICE_PAGES, ids=lambda page: page.name)

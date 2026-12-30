@@ -110,3 +110,10 @@ The photo gallery viewer SHALL be a native modal `dialog` that keeps keyboard fo
 - **WHEN** a test reads `k8s/pixelfed/gallery/site/index.html` and `k8s/pixelfed/gallery/site/gallery.js`
 - **THEN** the element with id `viewer` is a `dialog`, and `gallery.js` opens it with `showModal()` and closes it with `close()`
 - **AND** a modal dialog makes the page below inert, so Tab and Shift+Tab move only between the controls of the viewer
+
+### Requirement: The gallery page links a report of a mistake
+The footer of the gallery page SHALL have one link "Report a mistake" that opens a new issue of dan-petty/danielpetty.com with the name and the path of the page in its text. The link SHALL NOT hold the host, because the host is private and the issue is public.
+
+#### Scenario: The text of the report link of the gallery
+- **WHEN** a browser opens `/gallery/`
+- **THEN** the page has one report link, and its text is `Page: gallery, /gallery/`
