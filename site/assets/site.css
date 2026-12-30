@@ -1,5 +1,5 @@
 /*
- * site.css: the parts of the front page that the design base does not give.
+ * site.css: the parts of the pages that the design base does not give.
  *
  * The design base is in design/. The command `devops design export` of dan-petty/devops-cli writes
  * it: do not edit those files. Each color, font, length and time below is a variable of the base.
@@ -156,7 +156,10 @@ a {
 }
 
 .certs-title { margin-block: var(--space-8) var(--space-3); }
-.certs { margin: 0; padding-left: var(--space-6); }
+.certs,
+.points { margin: 0; padding-left: var(--space-6); }
+.points { max-width: var(--size-measure); }
+.points li { margin-bottom: var(--space-2); }
 
 .more { margin: var(--space-6) 0 0; }
 
