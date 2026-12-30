@@ -9,11 +9,13 @@ Kind: manifests. Changes: `docker-compose.yml`.
 
 ## 2. Document the local volume upgrade
 
-Kind: documents. Changes: `README.md`.
+Kind: documents. Changes: `README.md`, `ARCHITECTURE.md`.
 
 - [ ] 2.1 In `README.md`, replace the PostgreSQL 17 references in the overview and architecture diagram with PostgreSQL 19.
   - Verification: `$ grep -q 'PostgreSQL 19' README.md && ! grep -q 'PostgreSQL 17' README.md` exits 0
-- [ ] 2.2 In `README.md` under "Local Development Stack", add steps that dump an old `postgres_data` volume with the old PostgreSQL image (`pg_dump`) and load the dump into PostgreSQL 19 (`psql`), using the database credentials from `.env` and the volume name from `docker volume ls`, with no secret in the text.
+- [ ] 2.2 In `ARCHITECTURE.md`, name PostgreSQL 19 and `postgres:19-alpine` for the Compose stack in the sentence about the local Compose development stack and in the sentence about the data stores. The second sentence says that the majors match the hosted cluster: correct it, because the cluster runs PostgreSQL 18.
+  - Verification: `$ grep -c 'postgres:19-alpine' ARCHITECTURE.md` prints 2 and `$ ! grep -qE 'PostgreSQL 17|postgres:17' ARCHITECTURE.md` exits 0
+- [ ] 2.3 In `README.md` under "Local Development Stack", add steps that dump an old `postgres_data` volume with the old PostgreSQL image (`pg_dump`) and load the dump into PostgreSQL 19 (`psql`), using the database credentials from `.env` and the volume name from `docker volume ls`, with no secret in the text. Give the steps in this order: dump, check that the dump ends with `PostgreSQL database dump complete`, remove the old volume with `docker volume rm`, start `pixelfed-db` alone with `docker compose up --wait pixelfed-db`, load the dump, start the full stack. Say that PostgreSQL 19 stops with status 1 when the volume holds the old data.
   - Verification: `$ grep -q 'PostgreSQL 19' README.md && ! grep -q 'PostgreSQL 17' README.md && grep -n -E 'pg_dump|psql' README.md` exits 0 and prints both the dump and load commands
 
 ## 3. Start the Compose services in CI

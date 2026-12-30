@@ -9,6 +9,7 @@
 - `docker-compose.yml`: mount `postgres_data` at `/var/lib/postgresql` on `pixelfed-db`, as PostgreSQL 18 and later images require, and correct the service comment from PostgreSQL 17 to PostgreSQL 19.
 - `.github/workflows/ci.yml`: in `validate-docker-compose`, start `pixelfed-db`, `pixelfed-redis` and `event-stream` with `docker compose up --wait`, so a later major PostgreSQL image that cannot start fails the pull request.
 - `README.md`: name PostgreSQL 19 in the overview and architecture diagram, and add steps that dump an existing local `postgres_data` volume with the old PostgreSQL image and load the dump into PostgreSQL 19.
+- `ARCHITECTURE.md`: name PostgreSQL 19 and the image `postgres:19-alpine` for the Compose stack in the two places that name PostgreSQL 17, and remove the claim that this major matches the hosted cluster, which runs PostgreSQL 18.
 - Spec delta: a new capability `compose-stack` states the data mount, the version text, the CI startup check and the documented local volume upgrade.
 
 The change fits one pull request.
@@ -28,6 +29,7 @@ None.
 - `docker-compose.yml`
 - `.github/workflows/ci.yml`
 - `README.md`
+- `ARCHITECTURE.md`
 - `openspec/specs/compose-stack/spec.md`
 
 No application code changes. The hosted Kubernetes deployment is not affected: it runs PostgreSQL 18 through CloudNativePG and does not use `docker-compose.yml`.
