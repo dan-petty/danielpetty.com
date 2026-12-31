@@ -34,8 +34,9 @@
 - **One watchdog of 45 s.** `app.js` holds `PING_SECONDS = 15` and `LIVE_TIMEOUT_MS = 3 *
   PING_SECONDS * 1000`. Each stream event (`open`, a named `ping`, an item event) sets the mark to
   `Live` and restarts the timer; when the timer fires the mark goes to `Not live`. The `error`
-  event of `EventSource` sets the mark to `Not live` at once, because the connection is down while
-  the browser waits to connect again. No test compares the 15 s of the page with the constant of
+  event of `EventSource` sets the mark to `Not live` at once only when `readyState` is `CLOSED`,
+  because no reconnection will occur. On a closed stream that reconnects, `readyState` is
+  `CONNECTING` and the 45 s timer decides the mark. No test compares the 15 s of the page with the constant of
   the service: the browser test asserts the 45 s limit that the issue states, and the SSE test
   asserts that the service sends the named event.
 - **The mark is text and a state, not a fixed word.** `index.html` gives the indicator

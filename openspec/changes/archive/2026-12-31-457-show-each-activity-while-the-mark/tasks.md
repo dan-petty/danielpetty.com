@@ -49,7 +49,7 @@ Kind: behavior.
     `Not live` and the attribute `data-state` to `live` or `not-live`, and one watchdog that calls
     it with `Live` and restarts a timer of `LIVE_TIMEOUT_MS` that calls it with `Not live`. Call
     the watchdog on `open`, on the named event `ping`, and at the start of the item handler of
-    `onmessage`; set the mark to `Not live` on `error`.
+    `onmessage`; set the mark to `Not live` on `error` when `readyState` is `CLOSED`.
   - Keep the call of `loadActivities` at the end of the file, and add a call of `loadActivities`
     in the `open` listener of the `EventSource`. The merge by id prevents a double card.
   - Merge in place: `loadActivities` adds the card of each item whose `card-${item.id}` is not in

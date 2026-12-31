@@ -187,8 +187,12 @@ function setupSSE() {
     }
   };
   evtSource.onerror = () => {
-    clearTimeout(liveTimer);
-    setLive(false);
+    // A stream that closes fires error with CONNECTING while the browser connects again.
+    // Mark the stream Not live at once only when it is closed and will not connect again.
+    if (evtSource.readyState === EventSource.CLOSED) {
+      clearTimeout(liveTimer);
+      setLive(false);
+    }
   };
 }
 
