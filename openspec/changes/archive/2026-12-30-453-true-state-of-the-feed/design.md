@@ -8,7 +8,7 @@
 - **The shape of "Live" blinks three times.** The design base permits no animation that repeats for ever. With `prefers-reduced-motion`, it does not move.
 - **A failed first load hides only the loading notice.** An activity that the stream gave before stays on the page.
 - **The page opens a new stream after an answer with an error status.** The browser then closes the `EventSource` for ever, and a deployment with one replica gives such an answer. After a lost connection, the browser connects again by itself.
-- **The report link of the gallery, the timeline and a note gives the name and the path of the page, and no host.** The real host is private, and an issue of this repository is public. The path is sufficient, because each of these pages has one installation. The link is static text, so no script and no request can change it.
+- **The report link of the gallery, the timeline and a note gives the name and the path of the page, and no host.** The real host is private, and an issue of this repository is public. The path is sufficient, because each of these pages has one installation. The link is static text, so no script and no request can change it. Its `rel="noreferrer"` keeps the host out of the request to GitHub.
 - **The 404 page has no report link.** Its address is the text that a visitor entered.
 
 ## Rejected alternatives
