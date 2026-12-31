@@ -27,24 +27,20 @@
   time gives: before the first card in the container with an earlier `time.dateTime`, or at the end
   when there is none. The card of a stream event goes at the top, because the stream is the newest
   activity. A card is built by `renderCard`, so no item is rendered twice.
-- **A card removes the placeholder of the container.** The container holds the loading panel or the
-  notice `renderEmptyNotice` until a card arrives. The first merge that adds a card removes each
-  child of the container that is not a card. When the list is empty and the container holds no
-  card, the page shows the notice, one time.
+- **A card hides the placeholder of the container.** The container holds the loading panel, the
+  notice of a failed load and the notice `renderEmptyNotice`. A card hides the loading panel and
+  removes the empty notice. A list that loads also hides the notice of a failed load. When the list
+  is empty and the container holds no card, the page shows the empty notice, one time.
 - **One watchdog of 45 s.** `app.js` holds `PING_SECONDS = 15` and `LIVE_TIMEOUT_MS = 3 *
   PING_SECONDS * 1000`. Each stream event (`open`, a named `ping`, an item event) sets the mark to
   `Live` and restarts the timer; when the timer fires the mark goes to `Not live`. The `error`
-  event of `EventSource` sets the mark to `Not live` at once only when `readyState` is `CLOSED`,
-  because no reconnection will occur. On a closed stream that reconnects, `readyState` is
-  `CONNECTING` and the 45 s timer decides the mark. No test compares the 15 s of the page with the constant of
+  event of `EventSource` sets the mark to `Not live` at once, as the change of #453 decided, also
+  when the browser connects again by itself. No test compares the 15 s of the page with the constant of
   the service: the browser test asserts the 45 s limit that the issue states, and the SSE test
   asserts that the service sends the named event.
-- **The mark is text and a state, not a fixed word.** `index.html` gives the indicator
-  `id="liveIndicator"` and its text a span `id="liveText"` that starts as `Not live`, and `app.js`
-  sets its text and the value of the attribute `data-state` (`live` or `not-live`).
-  `style.css` gives the state `not-live` the color `var(--color-fg-muted)` for the text and for the
-  lamp of `.pulse-dot`; the two colors are variables of the design base, so the rules of the style
-  sheet stay. Both words keep a contrast of 4.5:1 on the ground of the section.
+- **The mark is the one of #453.** `index.html` holds the three marks `Connecting`, `Live` and
+  `Not live` of the change of #453, each with a word and a shape, and `app.js` shows one of them.
+  This change adds no mark and no style: it adds the 45 s timer and the named `ping`.
 
 ## Rejected alternatives
 

@@ -42,19 +42,19 @@ exactly one time.
 - **AND** that card is before the card of an older activity
 
 ### Requirement: The mark of the stream is live only while events arrive
-The timeline page SHALL show the mark beside the title of the stream as `Live` while a stream event
-came within three ping intervals, and as `Not live` when no stream event came for three ping
+While the connection is open, the timeline page SHALL show the mark `Live` only when a stream event
+came within three ping intervals, and SHALL show `Not live` when no stream event came for three ping
 intervals. A ping interval is 15 s, the keep-alive interval of `/api/stream/events`. A stream event
-is the open of the stream, an SSE event named `ping`, and an event of an activity. The page SHALL
-show `Not live` before the stream opens.
+is the open of the stream, an SSE event named `ping`, and an event of an activity. The next stream
+event SHALL set the mark to `Live` again. A lost connection SHALL set `Not live` at once.
 
 #### Scenario: No event for three ping intervals expires the mark
-- **WHEN** the browser test opens the page with a set clock, the stream opens and sends no event,
-  and the clock moves on by 45 s
+- **WHEN** the browser test opens the page with a set clock, the stream opens and sends no event and
+  no error, and the clock moves on by more than 45 s
 - **THEN** the mark reads `Not live`
 
 #### Scenario: A named ping keeps the mark live
 - **WHEN** the browser test opens the page with a set clock, the stream opens and sends one SSE
-  event named `ping`, and the clock moves on by 40 s
+  event named `ping` 40 s later, and the clock then moves on by 40 s
 - **THEN** the mark reads `Live`
 - **AND** when the clock moves on by 6 s more, the mark reads `Not live`

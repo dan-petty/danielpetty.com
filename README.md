@@ -17,7 +17,7 @@ The front page is static, so it works even when the server is down (see [Front P
    - **Activity Harvester**: Collects public activity: GitHub pushes (`PushEvent`), opened and merged pull requests (`PullRequestEvent`), and releases (`ReleaseEvent`) (`dan-petty`), RSS feeds of articles, and short notes.
    - **ActivityPub Actor (`@dan@danielpetty.com`)**: An ActivityStreams 2.0 outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and WebFinger (RFC 7033). Each object (`/objects/<id>`), activity (`/activities/<id>`) and note page (`/notes/<id>`) that the outbox emits resolves. The actor is read-only: it has no inbox, so you cannot follow it.
    - **Real-Time Stream**: Server-Sent Events (`/api/stream/events`) and JSON Feed v1.1 (`/feed.json`) syndication.
-   - **Timeline**: A page that shows new events as they come in. It has the look of the design base (the section "Design Base of the Pages"), in a light and a dark form.
+   - **Timeline**: A page that shows new events as they come in. A mark shows the state of the connection: "Connecting", "Live", or "Not live" with the time of the last reading in UTC. The page has the look of the design base (the section "Design Base of the Pages"), in a light and a dark form.
    - **Content-Security-Policy**: The app sets the policy on each of its responses, so the policy holds behind Traefik or on local development. The only outside origins are the two of Google Fonts: `https://fonts.googleapis.com` for the font style sheet and `https://fonts.gstatic.com` for the font files. The timeline shows activity text as text and links only `http:` and `https:` URLs.
 
 2. **Pixelfed Image Server (`pixelfed-app`)**:
@@ -365,6 +365,8 @@ the 960 newest posts of an account at most. To show only one account, put its us
   An iPhone has no fullscreen for a page, only for a video.
 - **Categories**: The hashtags of the posts are the filters of the page.
 - **GIF**: A GIF shows as a plain image with no tiles. An animated WebP gets tiles of its first frame.
+- **Report a mistake**: The link in the footer opens an issue of this repository with the name and the path of the
+  page. It does not give the host, because the host is private and an issue is public.
 
 The CronJob `pixelfed-tiler` runs each 5 minutes in the Pixelfed image (`k8s/pixelfed/gallery/tiler/tile.php`).
 It reads a photo below `storage/app/public/m` when the file is 2 minutes old, and writes a Deep Zoom pyramid and a
@@ -673,6 +675,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 
 - **Facts**: [resume.yaml](https://github.com/dan-petty/resume/blob/main/resume.yaml) is the source of each job title, date and certification, and of the work that a service page describes. When it changes, change the pages also. No page names the present client.
 - **Addresses**: Each link to a file of the site is relative, so the page works on the address of GitHub Pages and on the domain. The canonical link, the preview tags and the sitemap name `https://danielpetty.com/`.
+- **Report a mistake**: The footer of `index.html` and of each service page has a link that opens an issue of this repository with the address of the page. When you copy a page, change the address in the link. The 404 page has no such link, because its address is the text that a visitor entered.
 - **404 page**: GitHub Pages also shows it for an address with two or more levels, such as `/a/b`. Its relative links then find no style sheet, so the visitor sees plain text and the link to the domain.
 - **Policy**: Each page has a Content-Security-Policy that permits only files of its own origin. The policy of `index.html` also permits one connection, to `https://api.danielpetty.com`. The page has no cookie and no tracking.
 - **Recent work**: `assets/live.js` reads `https://api.danielpetty.com/feed.json` one time for each page load, with a time limit of 6 s. It shows the newest merged pull request or release of at most 6 repositories, with the date only. The type of an event comes from the tags of the item. Each text goes into the page as text, and only a link to `https://github.com/` gives a row.
@@ -707,12 +710,18 @@ a copy, and the two copies are equal:
 | Gallery | `k8s/pixelfed/gallery/site/` (in the ConfigMap `pixelfed-gallery-site`) | `gallery.css` |
 | Event stream | `services/event-stream/src/static/design/` (in the image) | `src/static/style.css` |
 
-Do not edit the five files. To update them, run the command of devops-cli for each copy:
+Do not edit the five files. To update them, run the command of devops-cli for each copy. The command also writes
+the font files. These pages load the faces from Google Fonts, so delete the font files:
 
 ```bash
-devops design export --out k8s/pixelfed/gallery/site
-devops design export --out services/event-stream/src/static/design
+for copy in k8s/pixelfed/gallery/site services/event-stream/src/static/design; do
+  devops design export --out "$copy"
+  rm -r "$copy/fonts.css" "$copy/fonts"
+done
 ```
+
+For these two copies, `devops design export --check` thus names `fonts.css` and the files of `fonts/` as absent. It
+must name no other file.
 
 A page uses the components of the base by their `phosphor-` classes: the menu bar, the section rule, the screen
 panel, the cards and the buttons. An own style sheet gives no rule to such a class. It reads each color, font,
@@ -729,6 +738,8 @@ A test fails on:
 - a text below a contrast of 4.5:1 on its ground
 - a control that shows no change when it gets the keyboard focus
 - an error of the page, or a request that no fixture answers
+
+More tests in the file read the marks of the event stream, the text after a failed first load, and the report link.
 
 `make test` skips these tests when Chromium is not installed. To install it with the system libraries that it needs,
 run `uv run --directory services/event-stream playwright install --with-deps chromium` as a user that can

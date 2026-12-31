@@ -13,11 +13,18 @@ from urllib.parse import urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
-from playwright.sync_api import Browser, BrowserContext, Error, Page, Route, expect
+from playwright.sync_api import Browser, BrowserContext, Error, Locator, Page, Route, expect
 
 EVENT_STREAM_URL = "https://example.com"
 # The time in which the page shows its data. A page with a broken script never does.
 LOAD_LIMIT_MS = 10_000
+# An event stream that the test controls. A route answer holds the whole stream, so the connection
+# ends with it, and the mark is then "Not live" at once.
+STREAM_SCRIPT = """globalThis.EventSource = class extends EventTarget {
+  static CLOSED = 2;
+  readyState = 0;
+  constructor() { super(); globalThis.stream = this; }
+};"""
 
 
 def _item(item_id: str, published_at: str) -> dict:
@@ -181,77 +188,68 @@ def test_a_reconnection_shows_the_activity_of_the_gap(
     assert _card_ids(page) == ["card-gap", "card-older"]
 
 
+def _open_silent_stream(open_timeline: Callable[..., Page]) -> tuple[Page, Locator]:
+    """Return the page with a set clock and an open stream that sends no event, and its mark."""
+
+    def answer_activities(route: Route) -> None:
+        route.fulfill(status=200, json=[])
+
+    page = open_timeline(
+        answer_activities, Route.abort, install_clock=True, init_script=STREAM_SCRIPT
+    )
+    mark = page.locator("#streamState")
+    expect(mark).to_have_text("Connecting", use_inner_text=True, timeout=LOAD_LIMIT_MS)
+    page.evaluate("stream.dispatchEvent(new Event('open'))")
+    expect(mark).to_have_text("Live", use_inner_text=True)
+    return page, mark
+
+
 def test_no_event_for_three_ping_intervals_expires_the_live_mark(
     open_timeline: Callable[..., Page],
 ) -> None:
-    """With no stream event for 45 s, the mark goes from Live to Not live."""
+    """With no stream event for 45 s, the mark goes from Live to Not live, with no error event."""
+    page, mark = _open_silent_stream(open_timeline)
 
-    def answer_activities(route: Route) -> None:
-        route.fulfill(status=200, json=[])
+    page.clock.fast_forward(40_000)
+    expect(mark).to_have_text("Live", use_inner_text=True)
+    page.clock.fast_forward(6_000)
 
-    def answer_stream(route: Route) -> None:
-        route.fulfill(
-            status=200,
-            headers=_stream_headers(),
-            body="retry: 86400000\n\n",
-            content_type="text/event-stream",
-        )
-
-    page = open_timeline(answer_activities, answer_stream, install_clock=True)
-    expect(page.locator("#liveText")).to_have_text("Live", timeout=LOAD_LIMIT_MS)
-    page.clock.fast_forward(45000)
-
-    expect(page.locator("#liveText")).to_have_text("Not live", timeout=LOAD_LIMIT_MS)
+    expect(mark).to_contain_text("Not live, last reading", use_inner_text=True)
 
 
-def test_a_named_ping_keeps_the_mark_live(
+@pytest.mark.parametrize("event", ["ping", "message"])
+def test_an_event_keeps_the_mark_live(open_timeline: Callable[..., Page], event: str) -> None:
+    """Each event of the stream starts the 45 s of the mark again."""
+    page, mark = _open_silent_stream(open_timeline)
+    page.clock.fast_forward(40_000)
+
+    page.evaluate("name => stream.dispatchEvent(new MessageEvent(name, { data: '{}' }))", event)
+    # Without the event, the timer of the open expires at 45 s and this advance goes past it.
+    page.clock.fast_forward(40_000)
+    expect(mark).to_have_text("Live", use_inner_text=True)
+    page.clock.fast_forward(6_000)
+
+    expect(mark).to_contain_text("Not live", use_inner_text=True)
+
+
+def test_a_list_that_loads_after_a_fault_removes_the_notice(
     open_timeline: Callable[..., Page],
 ) -> None:
-    """A named ping resets the 45 s limit of the mark.
-
-    The route body holds the whole answer at the time of the open, so this test dispatches the
-    named ping on the EventSource itself, at 40 s after the open. A ping that arrives with the
-    open does not show that the ping restarts the timer.
-    """
-    # Keep the EventSource that the page creates, so the test can dispatch a named ping on it.
-    keep_source = """
-    const NativeEventSource = window.EventSource;
-    window.EventSource = function (...args) {
-      const source = new NativeEventSource(...args);
-      window.__eventSource = source;
-      return source;
-    };
-    window.EventSource.prototype = NativeEventSource.prototype;
-    window.EventSource.CONNECTING = NativeEventSource.CONNECTING;
-    window.EventSource.OPEN = NativeEventSource.OPEN;
-    window.EventSource.CLOSED = NativeEventSource.CLOSED;
-    """
+    """The first load fails. The load of the next open succeeds, so the page tells no fault."""
+    answers = [503, 200]
 
     def answer_activities(route: Route) -> None:
-        route.fulfill(status=200, json=[])
-
-    def answer_stream(route: Route) -> None:
         route.fulfill(
-            status=200,
-            headers=_stream_headers(),
-            body="retry: 86400000\n\n",
-            content_type="text/event-stream",
+            status=answers.pop(0), json=[_item("list-1", "2026-12-01T12:00:00+00:00")]
         )
 
-    page = open_timeline(
-        answer_activities, answer_stream, install_clock=True, init_script=keep_source
-    )
-    expect(page.locator("#liveText")).to_have_text("Live", timeout=LOAD_LIMIT_MS)
-    page.clock.fast_forward(40000)
-    expect(page.locator("#liveText")).to_have_text("Live", timeout=LOAD_LIMIT_MS)
+    page = open_timeline(answer_activities, Route.abort, init_script=STREAM_SCRIPT)
+    expect(page.get_by_role("alert")).to_contain_text("did not load", timeout=LOAD_LIMIT_MS)
 
-    page.evaluate("window.__eventSource.dispatchEvent(new Event('ping'))")
-    # Without the ping, the timer of the open expires at 45 s and this advance goes past it.
-    page.clock.fast_forward(40000)
-    expect(page.locator("#liveText")).to_have_text("Live", timeout=LOAD_LIMIT_MS)
-    page.clock.fast_forward(6000)
+    page.evaluate("stream.dispatchEvent(new Event('open'))")
 
-    expect(page.locator("#liveText")).to_have_text("Not live", timeout=LOAD_LIMIT_MS)
+    expect(page.locator("#card-list-1")).to_be_visible(timeout=LOAD_LIMIT_MS)
+    expect(page.get_by_role("alert")).to_have_count(0)
 
 
 def test_a_stream_request_that_fails_still_shows_the_list(
@@ -269,4 +267,5 @@ def test_a_stream_request_that_fails_still_shows_the_list(
     page = open_timeline(answer_activities, answer_stream)
 
     expect(page.locator("#card-list-1")).to_be_visible(timeout=LOAD_LIMIT_MS)
-    expect(page.locator("#liveText")).to_have_text("Not live", timeout=LOAD_LIMIT_MS)
+    mark = page.locator("#streamState")
+    expect(mark).to_contain_text("Not live", use_inner_text=True, timeout=LOAD_LIMIT_MS)

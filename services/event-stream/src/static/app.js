@@ -5,27 +5,18 @@
 
 const SOURCES = ['github', 'pixelfed', 'blog', 'note'];
 const LINK_PROTOCOLS = ['http:', 'https:'];
-
-const container = document.getElementById('activityContainer');
-const liveIndicator = document.getElementById('liveIndicator');
-const liveText = document.getElementById('liveText');
-const handleBadge = document.getElementById('handleBadge');
-
-// The keep-alive interval of the service, and the time with no stream event before Not live.
+// The time after which the page asks again for a stream that the server refused.
+const STREAM_RETRY_MS = 10_000;
+// The keep-alive interval of the service, and the time with no stream event before "Not live".
 const PING_SECONDS = 15;
 const LIVE_TIMEOUT_MS = 3 * PING_SECONDS * 1000;
-let liveTimer = null;
 
-function setLive(isLive) {
-  if (liveIndicator) liveIndicator.dataset.state = isLive ? 'live' : 'not-live';
-  if (liveText) liveText.textContent = isLive ? 'Live' : 'Not live';
-}
-
-function markLive() {
-  setLive(true);
-  clearTimeout(liveTimer);
-  liveTimer = setTimeout(() => setLive(false), LIVE_TIMEOUT_MS);
-}
+const container = document.getElementById('activityContainer');
+const streamState = document.getElementById('streamState');
+const lastReading = document.getElementById('lastReading');
+const loadingCard = document.getElementById('loadingCard');
+const failedCard = document.getElementById('failedCard');
+const handleBadge = document.getElementById('handleBadge');
 const handleText = handleBadge.querySelector('span');
 const handle = handleText.textContent;
 
@@ -106,7 +97,6 @@ function renderCard(item) {
 
 function renderEmptyNotice() {
   const card = element('div', 'phosphor-screen stream-notice');
-  card.id = 'emptyNotice';
   card.append(
     cardTop('Node', '', element('span', 'time-ago', 'Initialized')),
     element('h3', 'activity-title', 'Event Stream Initialized'),
@@ -119,11 +109,36 @@ function renderEmptyNotice() {
   return card;
 }
 
-// Remove the loading panel and the empty notice, and keep only the cards.
+// Show the mark of this state of the event stream, and hide the other marks.
+function showState(state) {
+  for (const mark of streamState.children) mark.hidden = mark.dataset.state !== state;
+}
+
+// Keep the time of the last answer of the server. The mark "Not live" shows it.
+function noteReading() {
+  const time = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  lastReading.textContent = `, last reading ${time} UTC`;
+}
+
+// The stream gave an event, so the mark is "Live" until no event comes for three ping intervals.
+let liveTimer = null;
+
+function markLive() {
+  noteReading();
+  showState('live');
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(markNotLive, LIVE_TIMEOUT_MS);
+}
+
+function markNotLive() {
+  clearTimeout(liveTimer);
+  showState('not-live');
+}
+
+// Hide the loading panel and remove the empty notice, because the page has a card to show.
 function removePlaceholders() {
-  for (const child of [...container.children]) {
-    if (!child.classList.contains('activity-card')) child.remove();
-  }
+  loadingCard.hidden = true;
+  document.getElementById('emptyNotice')?.remove();
 }
 
 // Add a card of the list at the position that its published time gives.
@@ -131,18 +146,12 @@ function addCardInOrder(item) {
   if (document.getElementById(`card-${item.id}`)) return;
   removePlaceholders();
   const card = renderCard(item);
-  const time = item.published_at ? new Date(item.published_at).getTime() : NaN;
-  if (!Number.isNaN(time)) {
-    for (const other of container.querySelectorAll('.activity-card')) {
-      const otherTime = other.querySelector('time')?.dateTime;
-      const otherMs = otherTime ? new Date(otherTime).getTime() : NaN;
-      if (!Number.isNaN(otherMs) && otherMs < time) {
-        other.before(card);
-        return;
-      }
-    }
-  }
-  container.append(card);
+  const time = Date.parse(item.published_at);
+  const older = [...container.querySelectorAll('.activity-card')].find(
+    (other) => Date.parse(other.querySelector('time')?.dateTime) < time,
+  );
+  if (older) older.before(card);
+  else container.append(card);
 }
 
 // Add the card of a stream event at the top, because the stream is the newest activity.
@@ -152,32 +161,45 @@ function addCardAtTop(item) {
   container.prepend(renderCard(item));
 }
 
+// Merge the list with the cards on the page. An activity that the event stream gave before stays.
 async function loadActivities() {
   try {
     const res = await fetch('/api/activities?limit=25');
+    if (!res.ok) throw new Error(`/api/activities gave HTTP ${res.status}`);
     const data = await res.json();
-    if (data.length === 0) {
-      if (!container.querySelector('.activity-card') && !document.getElementById('emptyNotice')) {
-        removePlaceholders();
-        container.append(renderEmptyNotice());
-      }
-      return;
-    }
+    noteReading();
+    loadingCard.hidden = true;
+    failedCard.hidden = true;
     for (const item of data) addCardInOrder(item);
+    if (!container.querySelector('.activity-card') && !document.getElementById('emptyNotice')) {
+      container.append(renderEmptyNotice());
+    }
   } catch (err) {
     console.error('Error fetching activities:', err);
+    loadingCard.hidden = true;
+    failedCard.hidden = false;
   }
 }
 
 function setupSSE() {
-  if (!window.EventSource) return;
+  if (!window.EventSource) {
+    markNotLive();
+    return;
+  }
   const evtSource = new EventSource('/api/stream/events');
   evtSource.addEventListener('open', () => {
     markLive();
+    // The list holds each activity that was stored while the page had no connection.
     loadActivities();
   });
   evtSource.addEventListener('ping', markLive);
-  evtSource.onmessage = function (e) {
+  evtSource.addEventListener('error', () => {
+    markNotLive();
+    // After a lost connection, the browser connects again by itself. After an answer with an error
+    // status, such as during a deployment, it closes the stream for ever, so the page opens a new one.
+    if (evtSource.readyState === EventSource.CLOSED) setTimeout(setupSSE, STREAM_RETRY_MS);
+  });
+  evtSource.addEventListener('message', (e) => {
     markLive();
     try {
       const item = JSON.parse(e.data);
@@ -185,15 +207,7 @@ function setupSSE() {
     } catch {
       console.debug('SSE packet:', e.data);
     }
-  };
-  evtSource.onerror = () => {
-    // A stream that closes fires error with CONNECTING while the browser connects again.
-    // Mark the stream Not live at once only when it is closed and will not connect again.
-    if (evtSource.readyState === EventSource.CLOSED) {
-      clearTimeout(liveTimer);
-      setLive(false);
-    }
-  };
+  });
 }
 
 loadActivities();

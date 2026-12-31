@@ -50,7 +50,7 @@ async def test_handle_comes_from_settings(main_with_env: LoadMain) -> None:
     page, links = await _index(main)
 
     assert '<span>@dan@example.com</span>' in page
-    assert "danielpetty.com" not in page
+    assert "danielpetty.com" not in page.replace("github.com/dan-petty/danielpetty.com/", "")
     assert "/users/dan" in links.hrefs
 
 

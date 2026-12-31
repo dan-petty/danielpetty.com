@@ -64,22 +64,6 @@ main {
   margin: 0;
 }
 
-/* A category and a tool of the viewer are menu items of the base. These rules remove the look that a
-   browser gives to a button. */
-.tag,
-.tool {
-  border: 0;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-}
-
-/* Inverse video marks the category that shows. */
-.tag[aria-pressed="true"] {
-  background-color: var(--color-fg);
-  color: var(--color-bg);
-}
-
 .status {
   margin: var(--space-6) max(var(--size-gutter), env(safe-area-inset-right)) 0
     max(var(--size-gutter), env(safe-area-inset-left));
@@ -153,8 +137,11 @@ main {
 }
 
 .foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-4);
   padding: var(--space-16) var(--size-gutter) max(var(--space-12), env(safe-area-inset-bottom));
-  text-align: center;
 }
 
 /* A component of the base sets its display, so the attribute hidden needs this rule. */
@@ -242,14 +229,6 @@ main {
 
 .step.next {
   right: var(--space-2);
-}
-
-/* When the system forces the colors, a ground color does not show. A line below the name then marks the
-   category that shows. */
-@media (forced-colors: active) {
-  .tag[aria-pressed="true"] {
-    text-decoration: underline;
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
