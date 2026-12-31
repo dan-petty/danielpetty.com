@@ -5,8 +5,12 @@
 
 const SOURCES = ['github', 'pixelfed', 'blog', 'note'];
 const LINK_PROTOCOLS = ['http:', 'https:'];
+// The time after which the page asks again for a stream that the server refused.
+const STREAM_RETRY_MS = 10_000;
 
 const container = document.getElementById('activityContainer');
+const streamState = document.getElementById('streamState');
+const lastReading = document.getElementById('lastReading');
 const handleBadge = document.getElementById('handleBadge');
 const handleText = handleBadge.querySelector('span');
 const handle = handleText.textContent;
@@ -100,24 +104,51 @@ function renderEmptyNotice() {
   return card;
 }
 
+// Show the mark of this state of the event stream, and hide the other marks.
+function showState(state) {
+  for (const mark of streamState.children) mark.hidden = mark.dataset.state !== state;
+}
+
+// Keep the time of the last answer of the server. The mark "Not live" shows it.
+function noteReading() {
+  const time = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  lastReading.textContent = `, last reading ${time} UTC`;
+}
+
 async function loadActivities() {
   try {
     const res = await fetch('/api/activities?limit=25');
+    if (!res.ok) throw new Error(`/api/activities gave HTTP ${res.status}`);
     const data = await res.json();
-    if (data.length === 0) {
-      container.replaceChildren(renderEmptyNotice());
-      return;
-    }
-    container.replaceChildren(...data.map(renderCard));
+    const cards = data.length === 0 ? [renderEmptyNotice()] : data.map(renderCard);
+    container.replaceChildren(...cards);
+    noteReading();
   } catch (err) {
     console.error('Error fetching activities:', err);
+    // An activity that the event stream gave before stays on the page.
+    document.getElementById('loadingCard').hidden = true;
+    document.getElementById('failedCard').hidden = false;
   }
 }
 
 function setupSSE() {
-  if (!window.EventSource) return;
+  if (!window.EventSource) {
+    showState('not-live');
+    return;
+  }
   const evtSource = new EventSource('/api/stream/events');
-  evtSource.onmessage = function (e) {
+  evtSource.addEventListener('open', () => {
+    noteReading();
+    showState('live');
+  });
+  evtSource.addEventListener('error', () => {
+    showState('not-live');
+    // After a lost connection, the browser connects again by itself. After an answer with an error
+    // status, such as during a deployment, it closes the stream for ever, so the page opens a new one.
+    if (evtSource.readyState === EventSource.CLOSED) setTimeout(setupSSE, STREAM_RETRY_MS);
+  });
+  evtSource.addEventListener('message', (e) => {
+    noteReading();
     try {
       const item = JSON.parse(e.data);
       if (item && item.id && !document.getElementById(`card-${item.id}`)) {
@@ -126,7 +157,7 @@ function setupSSE() {
     } catch {
       console.debug('SSE packet:', e.data);
     }
-  };
+  });
 }
 
 loadActivities();

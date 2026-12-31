@@ -15,9 +15,10 @@ from urllib.parse import SplitResult, urlsplit
 import pytest
 from anyio.from_thread import start_blocking_portal
 from fastapi.testclient import TestClient
-from playwright.sync_api import Browser, BrowserContext, Error, Page, Route
+from playwright.sync_api import Browser, BrowserContext, Error, Page, Route, expect
 from playwright.sync_api import TimeoutError as BrowserTimeout
 from test_design_base import GALLERY, REPO
+from test_front_page import reported_pages
 
 from src.models import ActivityItem
 
@@ -78,6 +79,13 @@ POSTS = [
 ]
 # The viewer makes one zoom object for a photo. The object of this script draws nothing.
 ZOOM_SCRIPT = "globalThis.OpenSeadragon = () => ({ addHandler() {}, destroy() {} });"
+
+# A stream that a test opens and closes with an event of its own. The browser would connect again.
+STREAM_SCRIPT = """globalThis.EventSource = class extends EventTarget {
+  static CLOSED = 2;
+  readyState = 0;
+  constructor() { super(); globalThis.stream = this; }
+};"""
 
 # Give each different pair of a text color and a ground of the page, with one element that has it.
 # A canvas paints each layer over the layer below, so it reads each color form and each alpha. Each
@@ -289,8 +297,12 @@ def open_view(
         # With no `with` statement, the client does not run the lifespan, so no harvester starts.
         app = TestClient(main.app, base_url=EVENT_STREAM_URL)
 
+        # The time zone is not UTC, so a page that shows a local time as UTC shows a wrong time.
         context = new_context(
-            viewport={"width": width, "height": 800}, color_scheme=theme, reduced_motion="reduce"
+            viewport={"width": width, "height": 800},
+            color_scheme=theme,
+            reduced_motion="reduce",
+            timezone_id="Asia/Tokyo",
         )
         view = View(context.new_page(), name, width, theme)
 
@@ -336,6 +348,133 @@ def test_page_is_readable(
     faults = sideways_faults(view) + contrast_faults(view) + focus_faults(view)
 
     assert view.faults + faults == []
+
+
+def _send(view: View, event: str, data: str = "") -> None:
+    """Give the page an event of the stream of STREAM_SCRIPT."""
+    view.page.evaluate(
+        "([name, data]) => { stream.dispatchEvent(new MessageEvent(name, { data })); }",
+        [event, data],
+    )
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_mark_follows_the_connection_of_the_stream(
+    open_view: Callable[..., View], theme: str
+) -> None:
+    """The mark names each state of the connection, and the lost one gives the last reading in UTC."""
+    view = open_view("timeline", theme=theme)
+    mark = view.page.locator(".stream-section").get_by_role("status")
+    view.page.add_init_script(STREAM_SCRIPT)
+    view.page.clock.set_fixed_time("2026-12-01T22:30:00Z")
+
+    view.page.reload()
+    expect(view.page.locator(".activity-card")).to_have_count(len(ACTIVITIES))
+    expect(mark).to_have_text("Connecting", use_inner_text=True)
+    faults = contrast_faults(view)
+
+    view.page.clock.set_fixed_time("2026-12-01T22:40:00Z")
+    _send(view, "open")
+    expect(mark).to_have_text("Live", use_inner_text=True)
+    faults += contrast_faults(view)
+
+    view.page.clock.set_fixed_time("2026-12-01T22:45:00Z")
+    _send(view, "message", ACTIVITIES[0].model_dump_json())
+    view.page.clock.set_fixed_time("2026-12-01T23:50:00Z")
+    _send(view, "error")
+    expect(mark).to_have_text("Not live, last reading 2026-12-01 22:45 UTC", use_inner_text=True)
+    faults += contrast_faults(view)
+
+    # The browser connects again by itself. Then the event `open` comes again.
+    _send(view, "open")
+    expect(mark).to_have_text("Live", use_inner_text=True)
+    assert faults == []
+
+
+def test_page_asks_again_for_a_stream_that_the_server_refused(
+    open_view: Callable[..., View],
+) -> None:
+    """After an error status, such as during a deployment, the browser does not connect again."""
+    view = open_view("timeline")
+    view.page.route("**/api/stream/events", lambda route: route.fulfill(status=503))
+    view.page.clock.install()
+    view.page.reload()
+    mark = view.page.locator(".stream-section").get_by_role("status")
+    expect(mark).to_contain_text("Not live", use_inner_text=True)
+
+    with view.page.expect_request("**/api/stream/events"):
+        view.page.clock.fast_forward("01:00")
+
+
+def test_mark_is_not_live_with_no_event_source(open_view: Callable[..., View]) -> None:
+    """A browser with no EventSource gets the list one time, so the page never says that it is live."""
+    view = open_view("timeline")
+    mark = view.page.locator(".stream-section").get_by_role("status")
+    view.page.add_init_script("delete globalThis.EventSource;")
+    view.page.clock.set_fixed_time("2026-12-01T22:30:00Z")
+
+    view.page.reload()
+
+    expect(mark).to_have_text("Not live, last reading 2026-12-01 22:30 UTC", use_inner_text=True)
+
+
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize("answer", [503, None], ids=["status-503", "no-answer"])
+def test_timeline_says_that_its_first_load_failed(
+    open_view: Callable[..., View], answer: int | None, theme: str
+) -> None:
+    """With no list, the page tells the fault and the next step, and it does not say "Loading"."""
+    view = open_view("timeline", theme=theme)
+    view.page.add_init_script(STREAM_SCRIPT)
+    view.page.route(
+        "**/api/activities?*",
+        lambda route: route.fulfill(status=answer, json=[]) if answer else route.abort(),
+    )
+
+    view.page.reload()
+
+    expect(view.page.get_by_role("alert")).to_contain_text("did not load")
+    timeline = view.page.locator("#activityContainer").inner_text()
+    assert "Loading" not in timeline
+    assert "again" in timeline
+    assert sideways_faults(view) + contrast_faults(view) == []
+
+
+def test_a_failed_first_load_keeps_an_activity_of_the_stream(
+    open_view: Callable[..., View],
+) -> None:
+    """An activity that the stream gave before the list failed stays on the page."""
+    view = open_view("timeline")
+    view.page.add_init_script(STREAM_SCRIPT)
+    waiting: list[Route] = []
+    view.page.route("**/api/activities?*", waiting.append)
+    with view.page.expect_request("**/api/activities?*"):
+        view.page.reload()
+
+    expect(view.page.get_by_role("alert")).to_have_count(0)
+    _send(view, "message", ACTIVITIES[0].model_dump_json())
+    waiting[0].fulfill(status=503, json={})
+
+    expect(view.page.get_by_role("alert")).to_contain_text("did not load")
+    expect(view.page.locator(".activity-card")).to_have_count(1)
+
+
+@pytest.mark.parametrize(
+    ("name", "reported"),
+    [
+        ("gallery", "gallery, /gallery/"),
+        ("timeline", "timeline, /"),
+        ("note", "note, /notes/note-1"),
+    ],
+)
+def test_report_link_names_the_page_and_not_its_host(
+    open_view: Callable[..., View], name: str, reported: str
+) -> None:
+    """The host of these pages is private, and an issue of this repository is public."""
+    view = open_view(name)
+
+    links = view.page.get_by_role("link", name="Report a mistake")
+    assert reported_pages([link.get_attribute("href") for link in links.all()]) == [reported]
 
 
 def test_sideways_check_finds_a_wide_element(open_view: Callable[..., View]) -> None:

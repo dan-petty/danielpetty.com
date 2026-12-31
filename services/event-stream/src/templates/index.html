@@ -53,9 +53,11 @@
       <header class="phosphor-rule section-header">
         <p class="phosphor-rule__kicker" aria-hidden="true"><span class="phosphor-rule__prompt">$</span> tail -f ~/.plan</p>
         <h2 class="section-title" id="streamTitle">Live Activity Stream</h2>
-        <div class="live-indicator">
-          <span class="pulse-dot"></span>
-          Realtime
+        <!-- The state of the connection to the event stream. app.js shows one of the three marks. -->
+        <div class="stream-state" id="streamState" role="status">
+          <span class="phosphor-status phosphor-status--unknown" data-state="connecting"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.6 1.8"/></svg><span>Connecting</span></span>
+          <span class="phosphor-status phosphor-status--ok" data-state="live" hidden><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5 8.5 7 10.5 11 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Live</span></span>
+          <span class="phosphor-status phosphor-status--warn" data-state="not-live" hidden><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1.5 15,14 1,14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><line x1="8" y1="6" x2="8" y2="10" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="12" r="0.8" fill="currentColor"/></svg><span>Not live<span id="lastReading"></span></span></span>
         </div>
       </header>
 
@@ -68,13 +70,17 @@
           <h3 class="activity-title">Loading live activity feed...</h3>
           <p class="activity-content">Fetching recent commits, notes, and events from federated sources.</p>
         </div>
+        <div class="phosphor-screen stream-notice" id="failedCard" hidden>
+          <p class="phosphor-status phosphor-status--fail" role="alert"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><polygon points="5,1.5 11,1.5 14.5,5 14.5,11 11,14.5 5,14.5 1.5,11 1.5,5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6 6 10 10M10 6 6 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Fail: The timeline did not load.</span></p>
+          <p class="activity-content">Load the page again in a few minutes.</p>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
     <div class="wrap foot">
-      <p>&copy; 2026 {{ display_name }}. Powered by personal Fediverse node & ActivityPub.</p>
+      <p>&copy; 2026 {{ display_name }}. Powered by personal Fediverse node & ActivityPub. <a href="https://github.com/dan-petty/danielpetty.com/issues/new?body=Page%3A%20timeline%2C%20%2F" rel="noreferrer">Report a mistake</a></p>
       <ul class="buttons" aria-label="Feeds">
         <li><a class="phosphor-button-88x31" href="/feed.json"><span class="phosphor-button-88x31__mark" aria-hidden="true">{ }</span><span class="phosphor-button-88x31__text">JSON Feed</span></a></li>
         <li><a class="phosphor-button-88x31" href="/nodeinfo/2.0"><span class="phosphor-button-88x31__mark" aria-hidden="true">2.0</span><span class="phosphor-button-88x31__text">NodeInfo</span></a></li>
