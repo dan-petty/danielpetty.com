@@ -70,6 +70,7 @@ def open_timeline(
         answer_activities: Callable[[Route], None],
         answer_stream: Callable[[Route], None],
         install_clock: bool = False,
+        init_script: str | None = None,
     ) -> Page:
         main = main_with_env(EVENT_DB_PATH=str(tmp_path / "events.db"))
         # With no `with` statement, the client does not run the lifespan, so no harvester starts.
@@ -96,6 +97,8 @@ def open_timeline(
         context.route("**/*", answer)
         if install_clock:
             page.clock.install()
+        if init_script:
+            page.add_init_script(init_script)
         page.goto(f"{EVENT_STREAM_URL}/")
         return page
 
@@ -204,24 +207,46 @@ def test_no_event_for_three_ping_intervals_expires_the_live_mark(
 def test_a_named_ping_keeps_the_mark_live(
     open_timeline: Callable[..., Page],
 ) -> None:
-    """A named ping resets the 45 s limit of the mark."""
+    """A named ping resets the 45 s limit of the mark.
+
+    The route body holds the whole answer at the time of the open, so this test dispatches the
+    named ping on the EventSource itself, at 40 s after the open. A ping that arrives with the
+    open does not show that the ping restarts the timer.
+    """
+    # Keep the EventSource that the page creates, so the test can dispatch a named ping on it.
+    keep_source = """
+    const NativeEventSource = window.EventSource;
+    window.EventSource = function (...args) {
+      const source = new NativeEventSource(...args);
+      window.__eventSource = source;
+      return source;
+    };
+    window.EventSource.prototype = NativeEventSource.prototype;
+    window.EventSource.CONNECTING = NativeEventSource.CONNECTING;
+    window.EventSource.OPEN = NativeEventSource.OPEN;
+    window.EventSource.CLOSED = NativeEventSource.CLOSED;
+    """
 
     def answer_activities(route: Route) -> None:
         route.fulfill(status=200, json=[])
 
     def answer_stream(route: Route) -> None:
-        body = 'retry: 86400000\n\nevent: ping\ndata: {"type":"ping"}\n\n'
         route.fulfill(
             status=200,
             headers=_stream_headers(),
-            body=body,
+            body="retry: 86400000\n\n",
             content_type="text/event-stream",
         )
 
-    page = open_timeline(answer_activities, answer_stream, install_clock=True)
+    page = open_timeline(
+        answer_activities, answer_stream, install_clock=True, init_script=keep_source
+    )
     expect(page.locator("#liveText")).to_have_text("Live", timeout=LOAD_LIMIT_MS)
-    # Give the page the real time to receive the ping event before the clock moves.
-    page.wait_for_timeout(200)
+    page.clock.fast_forward(40000)
+    expect(page.locator("#liveText")).to_have_text("Live", timeout=LOAD_LIMIT_MS)
+
+    page.evaluate("window.__eventSource.dispatchEvent(new Event('ping'))")
+    # Without the ping, the timer of the open expires at 45 s and this advance goes past it.
     page.clock.fast_forward(40000)
     expect(page.locator("#liveText")).to_have_text("Live", timeout=LOAD_LIMIT_MS)
     page.clock.fast_forward(6000)
