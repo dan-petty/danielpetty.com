@@ -142,14 +142,30 @@ async def test_last_event_id_that_is_not_a_rowid_returns_422(value: str) -> None
     assert response.status_code == 422
 
 
-def test_idle_stream_receives_ping_comment_within_20_seconds(server_url: str) -> None:
-    """The ping comment keeps an idle stream open through the 125 s edge limit."""
+def test_idle_stream_receives_named_ping_event_within_20_seconds(
+    server_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The event named ping keeps an idle stream open through the 125 s edge limit."""
+    monkeypatch.setattr(main, "STREAM_PING_SECONDS", 0.2)
+    lines: list[str] = []
+    ping: list[str] | None = None
     with _client(server_url, read_timeout=20) as client, client.stream("GET", STREAM) as response:
         start = time.monotonic()
-        comment = next(line for line in response.iter_lines() if line.startswith(":"))
+        frame: list[str] = []
+        for line in response.iter_lines():
+            lines.append(line)
+            if line != "":
+                frame.append(line)
+                continue
+            if "event: ping" in frame:
+                ping = frame
+                break
+            frame = []
 
     assert time.monotonic() - start < 20
-    assert comment.startswith(": ping")
+    assert ping is not None, "the stream sent no event named ping"
+    assert any(line.startswith("data:") and line[5:].strip() for line in ping)
+    assert [line for line in lines if line.startswith(":")] == []
 
 
 def test_stream_response_carries_security_and_cache_headers(server_url: str) -> None:

@@ -17,7 +17,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from prometheus_client import start_http_server
-from sse_starlette import EventSourceResponse, ServerSentEvent
+from sse_starlette import EventSourceResponse
+from sse_starlette.event import ServerSentEvent
 
 from src import metrics
 from src.activitypub import (
@@ -66,7 +67,8 @@ FEED_HEADERS = {
     "Access-Control-Allow-Origin": "*",
 }
 
-# The Cloudflare edge stops a proxied request that sends no data for 125 s.
+# The Cloudflare edge stops a proxied request that sends no data for 125 s, so an idle
+# stream sends an event named `ping` each STREAM_PING_SECONDS.
 STREAM_PING_SECONDS = 15
 STREAM_POLL_SECONDS = 10.0
 STREAM_BATCH = 100
@@ -319,7 +321,7 @@ async def stream_events(
 
     The id of each event is a SQLite rowid. A browser that connects again sends
     the last id in the Last-Event-ID header and gets each item stored after it.
-    sse-starlette sends a ping comment every STREAM_PING_SECONDS. When uvicorn
+    sse-starlette sends an event named `ping` every STREAM_PING_SECONDS. When uvicorn
     starts to shut down, it sets the shutdown event and the stream ends.
     """
     latest = await store.latest_rowid()
@@ -330,6 +332,7 @@ async def stream_events(
     return EventSourceResponse(
         _stream_items(cursor, shutdown),
         ping=STREAM_PING_SECONDS,
+        ping_message_factory=lambda: ServerSentEvent(event="ping", data='{"type":"ping"}'),
         shutdown_event=shutdown,
         shutdown_grace_period=STREAM_SHUTDOWN_GRACE_SECONDS,
     )

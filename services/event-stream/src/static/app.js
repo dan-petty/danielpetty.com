@@ -7,10 +7,15 @@ const SOURCES = ['github', 'pixelfed', 'blog', 'note'];
 const LINK_PROTOCOLS = ['http:', 'https:'];
 // The time after which the page asks again for a stream that the server refused.
 const STREAM_RETRY_MS = 10_000;
+// The keep-alive interval of the service, and the time with no stream event before "Not live".
+const PING_SECONDS = 15;
+const LIVE_TIMEOUT_MS = 3 * PING_SECONDS * 1000;
 
 const container = document.getElementById('activityContainer');
 const streamState = document.getElementById('streamState');
 const lastReading = document.getElementById('lastReading');
+const loadingCard = document.getElementById('loadingCard');
+const failedCard = document.getElementById('failedCard');
 const handleBadge = document.getElementById('handleBadge');
 const handleText = handleBadge.querySelector('span');
 const handle = handleText.textContent;
@@ -115,45 +120,90 @@ function noteReading() {
   lastReading.textContent = `, last reading ${time} UTC`;
 }
 
+// The stream gave an event, so the mark is "Live" until no event comes for three ping intervals.
+let liveTimer = null;
+
+function markLive() {
+  noteReading();
+  showState('live');
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(markNotLive, LIVE_TIMEOUT_MS);
+}
+
+function markNotLive() {
+  clearTimeout(liveTimer);
+  showState('not-live');
+}
+
+// Hide the loading panel and remove the empty notice, because the page has a card to show.
+function removePlaceholders() {
+  loadingCard.hidden = true;
+  document.getElementById('emptyNotice')?.remove();
+}
+
+// Add a card of the list at the position that its published time gives.
+function addCardInOrder(item) {
+  if (document.getElementById(`card-${item.id}`)) return;
+  removePlaceholders();
+  const card = renderCard(item);
+  const time = Date.parse(item.published_at);
+  const older = [...container.querySelectorAll('.activity-card')].find(
+    (other) => Date.parse(other.querySelector('time')?.dateTime) < time,
+  );
+  if (older) older.before(card);
+  else container.append(card);
+}
+
+// Add the card of a stream event at the top, because the stream is the newest activity.
+function addCardAtTop(item) {
+  if (document.getElementById(`card-${item.id}`)) return;
+  removePlaceholders();
+  container.prepend(renderCard(item));
+}
+
+// Merge the list with the cards on the page. An activity that the event stream gave before stays.
 async function loadActivities() {
   try {
     const res = await fetch('/api/activities?limit=25');
     if (!res.ok) throw new Error(`/api/activities gave HTTP ${res.status}`);
     const data = await res.json();
-    const cards = data.length === 0 ? [renderEmptyNotice()] : data.map(renderCard);
-    container.replaceChildren(...cards);
     noteReading();
+    loadingCard.hidden = true;
+    failedCard.hidden = true;
+    for (const item of data) addCardInOrder(item);
+    if (!container.querySelector('.activity-card') && !document.getElementById('emptyNotice')) {
+      container.append(renderEmptyNotice());
+    }
   } catch (err) {
     console.error('Error fetching activities:', err);
-    // An activity that the event stream gave before stays on the page.
-    document.getElementById('loadingCard').hidden = true;
-    document.getElementById('failedCard').hidden = false;
+    loadingCard.hidden = true;
+    failedCard.hidden = false;
   }
 }
 
 function setupSSE() {
   if (!window.EventSource) {
-    showState('not-live');
+    markNotLive();
     return;
   }
   const evtSource = new EventSource('/api/stream/events');
   evtSource.addEventListener('open', () => {
-    noteReading();
-    showState('live');
+    markLive();
+    // The list holds each activity that was stored while the page had no connection.
+    loadActivities();
   });
+  evtSource.addEventListener('ping', markLive);
   evtSource.addEventListener('error', () => {
-    showState('not-live');
+    markNotLive();
     // After a lost connection, the browser connects again by itself. After an answer with an error
     // status, such as during a deployment, it closes the stream for ever, so the page opens a new one.
     if (evtSource.readyState === EventSource.CLOSED) setTimeout(setupSSE, STREAM_RETRY_MS);
   });
   evtSource.addEventListener('message', (e) => {
-    noteReading();
+    markLive();
     try {
       const item = JSON.parse(e.data);
-      if (item && item.id && !document.getElementById(`card-${item.id}`)) {
-        container.prepend(renderCard(item));
-      }
+      if (item && item.id) addCardAtTop(item);
     } catch {
       console.debug('SSE packet:', e.data);
     }
