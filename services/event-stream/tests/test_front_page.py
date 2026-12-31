@@ -31,7 +31,8 @@ INDEX = SITE / "index.html"
 NOT_FOUND = SITE / "404.html"
 DEVSECOPS = SITE / "devsecops.html"
 KUBERNETES = SITE / "kubernetes.html"
-SERVICE_PAGES = (DEVSECOPS, KUBERNETES)
+GITLAB = SITE / "gitlab.html"
+SERVICE_PAGES = (DEVSECOPS, KUBERNETES, GITLAB)
 PAGES = (INDEX, NOT_FOUND, *SERVICE_PAGES)
 ADDRESS = "https://danielpetty.com/"
 POLICY = (
@@ -206,8 +207,8 @@ def test_services_section_tells_what_work_the_owner_takes_on() -> None:
     section = text[start : text.index("</section>", start)]
     menu = text[text.index('<ul class="phosphor-menu__list">') : text.index('id="top"')]
 
-    assert ">How I can help</h2>" in section
-    assert "I take on projects as an independent consultant." in section
+    assert ">Services</h2>" in section
+    assert "Independent consulting, project by project." in section
     assert re.findall(r"<h3>(.*?)</h3>", section) == [
         "DevSecOps and compliance",
         "Kubernetes that costs less to run",
@@ -215,6 +216,15 @@ def test_services_section_tells_what_work_the_owner_takes_on() -> None:
         "Cloud moves without downtime",
     ]
     assert 'href="#services"' in menu
+
+
+@pytest.mark.parametrize("page", (INDEX, *SERVICE_PAGES), ids=lambda page: page.name)
+def test_wording_leads_with_the_service(page: Path) -> None:
+    """The text names the service or the result, so it has no first person such as "I" or "my"."""
+    body = page.read_text(encoding="utf-8").partition("<body")[2]
+    text = re.sub(r"<[^>]+>", " ", body)
+
+    assert re.findall(r"\b(?:I|[Mm]y|me|[Ww]e|[Oo]ur)\b", text) == []
 
 
 def test_title_and_preview_titles_agree() -> None:

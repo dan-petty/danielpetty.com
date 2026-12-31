@@ -659,6 +659,7 @@ The folder `site/` holds the front page: plain HTML, CSS and SVG, with one small
 | `index.html` | The page |
 | `devsecops.html` | The page of the service "DevSecOps and compliance". The front page links it. |
 | `kubernetes.html` | The page of the service "Kubernetes that costs less to run". The front page links it. |
+| `gitlab.html` | The page of the service "CI/CD and developer platforms". The front page links it. |
 | `404.html` | The page for an address that does not exist |
 | `assets/design/` | The design base with its font files. Do not edit it. |
 | `assets/site.css` | The styles that the design base does not give |
@@ -774,6 +775,8 @@ The workflow `CI Quality Gate` (`.github/workflows/ci.yml`) runs for each pull r
 The K8s checks include `scripts/test-alerts.sh` and `make k8s-policy`. `make k8s-policy` unit-tests the Rego policies of `policy/` with `conftest verify`, and then checks `kustomize build k8s` as one input with `conftest test --combine`.
 
 The job `Workflows` runs actionlint, shellcheck, zizmor and the validator of the Renovate config through the shared lint of dan-petty/github-workflows.
+
+The workflow `Rerun transient` (`.github/workflows/rerun-transient.yml`) runs the failed jobs of a pull request again, one time, when the log of each failed job shows a temporary cause, such as a registry that did not answer. It leaves a failed test as it is ([rerun-transient.yml](https://github.com/dan-petty/github-workflows#rerun-transientyml)).
 
 A push to `main` runs the workflow, K8s, Docker Compose and page script checks on the merged commit. A branch that is behind `main` can merge, so two pull requests can break `main` together, and the push run shows such a break. Argo CD synchronizes `k8s/` from `main` and does not wait for that run.
 
