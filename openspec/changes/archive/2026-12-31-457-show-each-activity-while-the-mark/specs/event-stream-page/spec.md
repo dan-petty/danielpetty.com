@@ -1,10 +1,10 @@
 ## ADDED Requirements
 
 ### Requirement: The timeline page loads the list on each stream open and merges the cards by id
-The timeline page SHALL load `/api/activities` each time its `EventSource` fires `open`, for the
-first open and for each reconnection. It SHALL merge the cards of the list with the cards of the
-stream by activity id: it SHALL keep a card whose id is `card-<id>` as it is, SHALL show no id
-twice, and SHALL NOT replace the whole container with the answer of the list.
+The timeline page SHALL load `/api/activities` at page start and each time its `EventSource` fires
+`open`, for the first open and for each reconnection. It SHALL merge the cards of the list with the
+cards of the stream by activity id: it SHALL keep a card whose id is `card-<id>` as it is, SHALL
+show no id twice, and SHALL NOT replace the whole container with the answer of the list.
 
 #### Scenario: A late list keeps a card of the stream
 - **WHEN** the browser test holds the answer of `/api/activities`, gives the stream one event of an
@@ -16,6 +16,20 @@ twice, and SHALL NOT replace the whole container with the answer of the list.
 - **WHEN** the stream sends an event of an activity that the answer of `/api/activities` also holds
 - **THEN** the page holds exactly one card with the id `card-<id>` of that activity
 
+### Requirement: The timeline page places a list card by its published time
+The timeline page SHALL put a card of the list at the position that its published time gives:
+before the first card with an earlier `time.dateTime`, or at the end when there is none. It SHALL
+show the list also when the stream does not open, with the mark `Not live`.
+
+#### Scenario: A list card goes before an older card
+- **WHEN** the page holds the card of an older activity and the list gives a newer activity
+- **THEN** the card of the newer activity is before the card of the older activity
+
+#### Scenario: The stream does not open
+- **WHEN** the answer of `/api/stream/events` fails, so the stream does not open
+- **THEN** the page holds the cards of `/api/activities`
+- **AND** the mark reads `Not live`
+
 ### Requirement: The timeline page shows each activity stored during a gap of the stream
 The timeline page SHALL load `/api/activities` again after each reconnection of the stream and
 SHALL show each activity that was stored while the connection was down. It SHALL show that activity
@@ -25,6 +39,7 @@ exactly one time.
 - **WHEN** the browser test ends the stream, gives the next answer of `/api/activities` one more
   activity, and lets the browser open the stream again
 - **THEN** the page holds exactly one card with the id `card-<id>` of the activity of the gap
+- **AND** that card is before the card of an older activity
 
 ### Requirement: The mark of the stream is live only while events arrive
 The timeline page SHALL show the mark beside the title of the stream as `Live` while a stream event

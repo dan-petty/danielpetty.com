@@ -7,7 +7,25 @@ const SOURCES = ['github', 'pixelfed', 'blog', 'note'];
 const LINK_PROTOCOLS = ['http:', 'https:'];
 
 const container = document.getElementById('activityContainer');
+const liveIndicator = document.getElementById('liveIndicator');
+const liveText = document.getElementById('liveText');
 const handleBadge = document.getElementById('handleBadge');
+
+// The keep-alive interval of the service, and the time with no stream event before Not live.
+const PING_SECONDS = 15;
+const LIVE_TIMEOUT_MS = 3 * PING_SECONDS * 1000;
+let liveTimer = null;
+
+function setLive(isLive) {
+  if (liveIndicator) liveIndicator.dataset.state = isLive ? 'live' : 'not-live';
+  if (liveText) liveText.textContent = isLive ? 'Live' : 'Not live';
+}
+
+function markLive() {
+  setLive(true);
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => setLive(false), LIVE_TIMEOUT_MS);
+}
 const handleText = handleBadge.querySelector('span');
 const handle = handleText.textContent;
 
@@ -88,6 +106,7 @@ function renderCard(item) {
 
 function renderEmptyNotice() {
   const card = element('div', 'phosphor-screen stream-notice');
+  card.id = 'emptyNotice';
   card.append(
     cardTop('Node', '', element('span', 'time-ago', 'Initialized')),
     element('h3', 'activity-title', 'Event Stream Initialized'),
@@ -100,15 +119,51 @@ function renderEmptyNotice() {
   return card;
 }
 
+// Remove the loading panel and the empty notice, and keep only the cards.
+function removePlaceholders() {
+  for (const child of [...container.children]) {
+    if (!child.classList.contains('activity-card')) child.remove();
+  }
+}
+
+// Add a card of the list at the position that its published time gives.
+function addCardInOrder(item) {
+  if (document.getElementById(`card-${item.id}`)) return;
+  removePlaceholders();
+  const card = renderCard(item);
+  const time = item.published_at ? new Date(item.published_at).getTime() : NaN;
+  if (!Number.isNaN(time)) {
+    for (const other of container.querySelectorAll('.activity-card')) {
+      const otherTime = other.querySelector('time')?.dateTime;
+      const otherMs = otherTime ? new Date(otherTime).getTime() : NaN;
+      if (!Number.isNaN(otherMs) && otherMs < time) {
+        other.before(card);
+        return;
+      }
+    }
+  }
+  container.append(card);
+}
+
+// Add the card of a stream event at the top, because the stream is the newest activity.
+function addCardAtTop(item) {
+  if (document.getElementById(`card-${item.id}`)) return;
+  removePlaceholders();
+  container.prepend(renderCard(item));
+}
+
 async function loadActivities() {
   try {
     const res = await fetch('/api/activities?limit=25');
     const data = await res.json();
     if (data.length === 0) {
-      container.replaceChildren(renderEmptyNotice());
+      if (!container.querySelector('.activity-card') && !document.getElementById('emptyNotice')) {
+        removePlaceholders();
+        container.append(renderEmptyNotice());
+      }
       return;
     }
-    container.replaceChildren(...data.map(renderCard));
+    for (const item of data) addCardInOrder(item);
   } catch (err) {
     console.error('Error fetching activities:', err);
   }
@@ -117,15 +172,23 @@ async function loadActivities() {
 function setupSSE() {
   if (!window.EventSource) return;
   const evtSource = new EventSource('/api/stream/events');
+  evtSource.addEventListener('open', () => {
+    markLive();
+    loadActivities();
+  });
+  evtSource.addEventListener('ping', markLive);
   evtSource.onmessage = function (e) {
+    markLive();
     try {
       const item = JSON.parse(e.data);
-      if (item && item.id && !document.getElementById(`card-${item.id}`)) {
-        container.prepend(renderCard(item));
-      }
+      if (item && item.id) addCardAtTop(item);
     } catch {
       console.debug('SSE packet:', e.data);
     }
+  };
+  evtSource.onerror = () => {
+    clearTimeout(liveTimer);
+    setLive(false);
   };
 }
 

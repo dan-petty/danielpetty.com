@@ -15,14 +15,18 @@
   when a request arrives, so a monkeypatch of `main.STREAM_PING_SECONDS` shortens the interval of
   the test server that `server_url` starts. The test keeps a limit of 20 s as before, and the
   short interval makes it finish in about a second.
-- **The list loads on each `open`, not at page start.** The first `open` covers the load at page
-  start, and each later `open` after a reconnection covers the gap. `app.js` therefore calls
-  `loadActivities` from the `open` listener only, and the bare call at the end of the file goes.
+- **The list loads at page start and on each `open`.** `app.js` keeps the call of `loadActivities`
+  at the end of the file and adds a call in the `open` listener. The first `open` therefore loads
+  the list a second time, and the merge by id keeps the page free of a double card. The call at
+  page start makes the page show the list also when the stream request fails or the browser has no
+  `EventSource`; the mark is then `Not live`. Each later `open` after a reconnection covers the
+  gap.
 - **The page merges cards by id.** `loadActivities` adds the card of each item of the list whose
   `card-<id>` is not in the page, and the stream handler adds the card of each item whose
-  `card-<id>` is not in the page. A card of the stream stays first and a card of the list goes
-  after the cards that are there, so the cards of the stream stay in front of the older cards of
-  the list. A card is built by `renderCard`, so no item is rendered twice.
+  `card-<id>` is not in the page. The card of a list item goes at the position that its published
+  time gives: before the first card in the container with an earlier `time.dateTime`, or at the end
+  when there is none. The card of a stream event goes at the top, because the stream is the newest
+  activity. A card is built by `renderCard`, so no item is rendered twice.
 - **A card removes the placeholder of the container.** The container holds the loading panel or the
   notice `renderEmptyNotice` until a card arrives. The first merge that adds a card removes each
   child of the container that is not a card. When the list is empty and the container holds no

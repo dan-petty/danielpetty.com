@@ -53,9 +53,9 @@
       <header class="phosphor-rule section-header">
         <p class="phosphor-rule__kicker" aria-hidden="true"><span class="phosphor-rule__prompt">$</span> tail -f ~/.plan</p>
         <h2 class="section-title" id="streamTitle">Live Activity Stream</h2>
-        <div class="live-indicator">
+        <div class="live-indicator" id="liveIndicator" data-state="not-live">
           <span class="pulse-dot"></span>
-          Realtime
+          <span id="liveText">Not live</span>
         </div>
       </header>
 

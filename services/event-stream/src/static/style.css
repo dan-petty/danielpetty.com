@@ -102,11 +102,19 @@ a {
   line-height: var(--font-line-height-ui);
 }
 
+.live-indicator[data-state="not-live"] {
+  color: var(--color-fg-muted);
+}
+
 /* The lamp of the stream: a block as the cursor of a terminal. It does not move. */
 .pulse-dot {
   width: var(--space-2);
   height: var(--space-2);
   background-color: var(--color-status-ok);
+}
+
+.live-indicator[data-state="not-live"] .pulse-dot {
+  background-color: var(--color-fg-muted);
 }
 
 .activity-list {
