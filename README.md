@@ -764,6 +764,8 @@ The K8s checks include `scripts/test-alerts.sh` and `make k8s-policy`. `make k8s
 
 The job `Workflows` runs actionlint, shellcheck, zizmor and the validator of the Renovate config through the shared lint of dan-petty/github-workflows.
 
+The workflow `Rerun transient` (`.github/workflows/rerun-transient.yml`) runs the failed jobs of a pull request again, one time, when the log of each failed job shows a temporary cause, such as a registry that did not answer. It leaves a failed test as it is ([rerun-transient.yml](https://github.com/dan-petty/github-workflows#rerun-transientyml)).
+
 A push to `main` runs the workflow, K8s, Docker Compose and page script checks on the merged commit. A branch that is behind `main` can merge, so two pull requests can break `main` together, and the push run shows such a break. Argo CD synchronizes `k8s/` from `main` and does not wait for that run.
 
 ---
