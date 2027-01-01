@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
-from urllib.parse import SplitResult, urlsplit
+from urllib.parse import SplitResult, urljoin, urlsplit
 
 import pytest
 from anyio.from_thread import start_blocking_portal
@@ -242,8 +242,6 @@ def browser(
 def _fixture_answer(url: SplitResult, empty: bool) -> dict | None:
     """Return the answer to each request that the app of the event stream does not get."""
     match url.hostname, url.path:
-        case _, "/favicon.ico":
-            return {"status": 204}
         case "example.com", "/api/stream/events":
             # The stream of the app does not end. This one ends, and the page waits for a day.
             return {"body": "retry: 86400000\n\n", "content_type": "text/event-stream"}
@@ -449,6 +447,27 @@ def test_a_failed_first_load_keeps_an_activity_of_the_stream(
 
     expect(view.page.get_by_role("alert")).to_contain_text("did not load")
     expect(view.page.locator(".activity-card")).to_have_count(1)
+
+
+@pytest.mark.parametrize("name", ["gallery", "timeline", "note"])
+def test_page_links_an_icon_of_its_own_origin(
+    open_view: Callable[..., View], name: str
+) -> None:
+    """A page links one icon of its own origin, the icon answers with status 200, and no error."""
+    view = open_view(name)
+
+    icons = view.page.locator('link[rel="icon"]')
+    assert icons.count() == 1
+    href = icons.get_attribute("href")
+    assert href is not None
+    page = urlsplit(view.page.url)
+    icon = urlsplit(urljoin(view.page.url, href))
+    assert (icon.scheme, icon.netloc) == (page.scheme, page.netloc)
+    status = view.page.evaluate(
+        "(address) => fetch(address).then((response) => response.status)", icon.geturl()
+    )
+    assert status == 200
+    assert view.faults == []
 
 
 @pytest.mark.parametrize(

@@ -22,6 +22,11 @@ from src.static_assets import STATIC_CACHE_CONTROL, STATIC_DIR, static_version
 REPO = Path(__file__).resolve().parents[3]
 EVENT_STREAM_SRC = Path(__file__).resolve().parents[1] / "src"
 STYLESHEET = EVENT_STREAM_SRC / "static" / "style.css"
+FRONT_PAGE_ICON = REPO / "site" / "favicon.svg"
+ICONS = (
+    EVENT_STREAM_SRC / "static" / "favicon.svg",
+    REPO / "k8s" / "pixelfed" / "gallery" / "site" / "favicon.svg",
+)
 TEMPLATES = (EVENT_STREAM_SRC / "templates" / "index.html", EVENT_STREAM_SRC / "templates" / "note.html")
 DOCUMENTS = (REPO / "README.md", REPO / "services" / "event-stream" / "README.md")
 CACHE_CONTROL = "public, max-age=31536000, immutable"
@@ -125,7 +130,7 @@ async def client(
 
 
 class _StaticLinks(HTMLParser):
-    """Collect each stylesheet and script address of a page."""
+    """Collect each stylesheet, icon and script address of a page."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -133,10 +138,16 @@ class _StaticLinks(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
-        if tag == "link" and values.get("rel") == "stylesheet" and values.get("href"):
+        if tag == "link" and values.get("rel") in {"icon", "stylesheet"} and values.get("href"):
             self.links.append(values["href"] or "")
         if tag == "script" and values.get("src"):
             self.links.append(values["src"] or "")
+
+
+@pytest.mark.parametrize("icon", ICONS, ids=lambda path: str(path.relative_to(REPO)))
+def test_icon_copy_is_the_front_page_icon(icon: Path) -> None:
+    """Each server page origin serves a copy of the front-page icon."""
+    assert icon.read_bytes() == FRONT_PAGE_ICON.read_bytes()
 
 
 @pytest.mark.parametrize("path", ["/", f"/notes/{NOTE_ITEM.id}"], ids=["timeline", "note"])
