@@ -2,7 +2,7 @@
   "name": "danielpetty.com",
   "image": "ghcr.io/dan-petty/devtools/fullstack:1.26.1@sha256:098cd040b2d155099eb54089c21eac3b21794bd53c83afaa3a89a4edcdca7a00",
   "features": {
-    "ghcr.io/dan-petty/devcontainer-features/podman-in-podman:1.2.0": {
+    "ghcr.io/dan-petty/devcontainer-features/podman-in-podman:1.2.1": {
       "dockerCompat": true
     }
   },
