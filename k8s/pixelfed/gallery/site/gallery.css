@@ -1,7 +1,7 @@
 /*
  * gallery.css: the parts of the gallery page that the design base does not give.
  *
- * The design base is the five files tokens-*.css and phosphor.css. The command
+ * The design base is fonts.css with fonts/, tokens-*.css and phosphor.css. The command
  * `devops design export` of dan-petty/devops-cli writes them. Do not edit them.
  * The base gives the design variables and the `phosphor-` components: the menu bar,
  * the screen panel and the button of this page. The light form is a paper printout,

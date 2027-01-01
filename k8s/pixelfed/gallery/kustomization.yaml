@@ -19,11 +19,24 @@ configMapGenerator:
       - site/gallery.js
       - site/lib.js
       # The design base of the page (README.md, "Gallery"). `devops design export` writes these files.
+      - site/fonts.css
       - site/tokens-base.css
       - site/tokens-light.css
       - site/tokens-dark.css
       - site/tokens-dark-explicit.css
       - site/phosphor.css
+  # A key of a ConfigMap has no folder, so the font files have a ConfigMap of their own, which
+  # web-patch.yaml mounts at fonts/. OFL.txt is their license.
+  - name: pixelfed-gallery-fonts
+    files:
+      - site/fonts/OFL.txt
+      - site/fonts/source-code-pro-latin-400-normal.woff2
+      - site/fonts/source-code-pro-latin-600-normal.woff2
+      - site/fonts/source-sans-3-latin-400-normal.woff2
+      - site/fonts/source-sans-3-latin-600-normal.woff2
+      - site/fonts/source-serif-4-latin-400-italic.woff2
+      - site/fonts/source-serif-4-latin-400-normal.woff2
+      - site/fonts/source-serif-4-latin-600-normal.woff2
   - name: pixelfed-gallery-tiler
     files:
       - tiler/tile.php

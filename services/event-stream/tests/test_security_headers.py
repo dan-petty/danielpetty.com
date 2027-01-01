@@ -88,11 +88,8 @@ def test_policy_blocks_inline_code_and_unknown_origins() -> None:
     assert "*" not in CONTENT_SECURITY_POLICY.split()
 
 
-async def test_policy_allows_only_the_two_font_origins() -> None:
-    """The policy of a response names the two origins of Google Fonts and no other outside origin.
-
-    The pages load the font style sheet from the first origin and the font files from the second.
-    """
+async def test_policy_names_no_outside_origin() -> None:
+    """The pages load each style sheet, script and font from the origin of the app."""
     response = await _get("/")
     directives = _directives(response.headers["content-security-policy"])
     outside = {
@@ -102,12 +99,7 @@ async def test_policy_allows_only_the_two_font_origins() -> None:
         if source not in {"'self'", "'none'"}
     }
 
-    assert outside == {
-        ("style-src", "https://fonts.googleapis.com"),
-        ("font-src", "https://fonts.gstatic.com"),
-    }
-    assert "'self'" in directives["style-src"]
-    assert "'self'" in directives["font-src"]
+    assert outside == set()
 
 
 @pytest.mark.parametrize("template", ["index.html", "note.html"])

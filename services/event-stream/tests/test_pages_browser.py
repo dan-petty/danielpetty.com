@@ -17,12 +17,11 @@ from anyio.from_thread import start_blocking_portal
 from fastapi.testclient import TestClient
 from playwright.sync_api import Browser, BrowserContext, Error, Page, Route, expect
 from playwright.sync_api import TimeoutError as BrowserTimeout
-from test_design_base import GALLERY, REPO
+from test_design_base import GALLERY
 from test_front_page import reported_pages
 
 from src.models import ActivityItem
 
-FONTS = REPO / "site" / "assets" / "design"
 EVENT_STREAM_URL = "https://example.com"
 GALLERY_URL = "https://photos.example.com/gallery/"
 WIDTHS = (400, 1280)
@@ -242,8 +241,6 @@ def browser(
 
 def _fixture_answer(url: SplitResult, empty: bool) -> dict | None:
     """Return the answer to each request that the app of the event stream does not get."""
-    # A font and a script with `crossorigin` need the header.
-    shared = {"headers": {"Access-Control-Allow-Origin": "*"}}
     match url.hostname, url.path:
         case _, "/favicon.ico":
             return {"status": 204}
@@ -264,15 +261,10 @@ def _fixture_answer(url: SplitResult, empty: bool) -> dict | None:
             return {"json": [] if "max_id" in url.query else POSTS}
         case "photos.example.com", path if path.startswith("/storage/"):
             return {"body": PHOTO, "content_type": "image/svg+xml"}
-        case "fonts.googleapis.com", "/css2":
-            # The front page holds the same faces, so the text has the width that a visitor sees.
-            css = (FONTS / "fonts.css").read_text(encoding="utf-8")
-            body = css.replace("./fonts/", "https://fonts.gstatic.com/")
-            return {"body": body, "content_type": "text/css"}
-        case "fonts.gstatic.com", path:
-            return {"path": FONTS / "fonts" / path.removeprefix("/"), **shared}
         case "cdnjs.cloudflare.com", path if path.endswith("/openseadragon.min.js"):
-            return {"body": ZOOM_SCRIPT, "content_type": "text/javascript", **shared}
+            # The script tag has `crossorigin`, so the answer needs the header.
+            shared = {"Access-Control-Allow-Origin": "*"}
+            return {"body": ZOOM_SCRIPT, "content_type": "text/javascript", "headers": shared}
     return None
 
 
