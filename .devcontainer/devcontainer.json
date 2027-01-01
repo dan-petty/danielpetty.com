@@ -1,11 +1,10 @@
 {
   "name": "danielpetty.com",
-  "image": "mcr.microsoft.com/devcontainers/python:3-3.15-trixie@sha256:6e261c4a01a94ab86485a6b9d08083c3e968ea51440c0c24b6efaa771c33312d",
+  "image": "ghcr.io/dan-petty/devtools/fullstack:1.26.1@sha256:098cd040b2d155099eb54089c21eac3b21794bd53c83afaa3a89a4edcdca7a00",
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:4.1.4": {
-      "moby": false
-    },
-    "ghcr.io/devcontainers/features/github-cli:1.1.3": {}
+    "ghcr.io/dan-petty/devcontainer-features/podman-in-podman:1.2.1": {
+      "dockerCompat": true
+    }
   },
   "forwardPorts": [
     80,

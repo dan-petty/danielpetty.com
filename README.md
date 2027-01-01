@@ -165,6 +165,16 @@ Docker Compose provides the local development stack for testing on a workstation
 ### 1. Prerequisites
 - Docker Engine 24.0 or later, with Docker Compose v2.
 
+The dev container (`.devcontainer/devcontainer.json`) needs only a container engine on the workstation. It has the
+programs for the stack, `make test`, `make lint` and the page tests. It does not have `conftest`, `kustomize`,
+`promtool` and `devops`, which the other targets of the `Makefile` use.
+
+In the dev container, `docker` runs Podman and `docker compose` runs podman-compose. Podman starts the health checks
+after the `start_period` of a service. So `pixelfed-app` and `pixelfed-worker` show `starting` for 5 minutes, and then
+`healthy`. The services do not start again with the dev container: run `make up` again after each start of it. On an
+arm64 computer, Podman in the dev container runs no health checks and `make up` does not end. Use Docker on the
+workstation there.
+
 ### 2. Configuration
 Copy the two example configuration files:
 
