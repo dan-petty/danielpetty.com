@@ -1,8 +1,9 @@
 """Tests that the gallery and the event stream take their look from the design base (issue #349).
 
 The design base is the six CSS files and the font files that `devops design export` of
-dan-petty/devops-cli writes. Each page set keeps a copy at its own origin. A page stylesheet holds only the rules that the base
-does not give, and it reads each color, font, size, space, radius and time from a base variable.
+dan-petty/devops-cli writes. Each page set keeps a copy at its own origin. A page stylesheet holds
+only the rules that the base does not give, and it reads each color, font, size, space, radius and
+time from a base variable.
 """
 
 import re

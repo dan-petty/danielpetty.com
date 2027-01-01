@@ -721,25 +721,27 @@ are equal:
 | Gallery | `k8s/pixelfed/gallery/site/` (in the ConfigMap `pixelfed-gallery-site`, and the font files in `pixelfed-gallery-fonts`) | `gallery.css` |
 | Event stream | `services/event-stream/src/static/design/` (in the image) | `src/static/style.css` |
 
-Do not edit these files. To update them, run the command of devops-cli for each copy. The second command finds a
-file that differs from the installed version:
+Do not edit these files. To update them, run the command of devops-cli for each copy:
 
 ```bash
 for copy in k8s/pixelfed/gallery/site services/event-stream/src/static/design; do
   devops design export --out "$copy"
-  devops design export --check --out "$copy"
 done
 ```
 
-When an update adds or removes a font file, change the list of `pixelfed-gallery-fonts` in
-`k8s/pixelfed/gallery/kustomization.yaml` also. `make test` finds a file that the list does not hold.
+With the option `--check`, the command writes nothing and names each file that differs from the installed version.
+
+The command does not delete a font file that the base no longer has, so delete it in each copy. The ConfigMap
+`pixelfed-gallery-fonts` lists the font files in `k8s/pixelfed/gallery/kustomization.yaml`. When a font file comes or
+goes, change that list also. `make test` fails when the list and the folder differ.
 
 A page uses the components of the base by their `phosphor-` classes: the menu bar, the section rule, the screen
 panel, the cards and the buttons. An own style sheet gives no rule to such a class. It reads each color, font,
 length and time from a variable of the base, and it declares no variable. `make test` checks these rules
 (`services/event-stream/tests/test_design_base.py`). The pages use the faces Source Sans 3 and Source Code Pro. The
-font files hold the Latin letters only. For a different letter, and when a face does not load, the text shows in the
-system faces that the font variables name after the Source faces.
+font files hold the letters of the Western European languages, such as `é` and `ß`. For a different letter, such as
+`ł` or `ő`, and when a face does not load, the text shows in the system faces that the font variables name after the
+Source faces.
 
 `services/event-stream/tests/test_pages_browser.py` opens the gallery, its viewer, the timeline and a note in
 Chromium, with fixture data and no network. It uses the widths 400 px and 1280 px in the light and the dark theme.

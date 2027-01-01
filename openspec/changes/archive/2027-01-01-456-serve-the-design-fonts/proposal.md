@@ -37,13 +37,14 @@ None.
   of the export.
 - `services/event-stream/src/`: `security.py`, the two templates, and the files of the export.
 - `site/assets/design/`: `phosphor.css` and `tokens-light.css` of the same export, so the three
-  copies are of one version. They change only the height of the paper bands in the light theme.
+  copies are of one version. They change only the height and the start of the paper bands in the light
+  theme.
 - Tests of the design base, of the policy and of the pages in a browser.
 - `README.md` and `ARCHITECTURE.md`.
-- Each of the two copies gets about 125 kB more. A page loads only the faces that it uses: 4
+- Each of the two copies gets about 122 kB more. A page loads only the faces that it uses: 4
   files with 55 kB in total.
-- The font files hold the Latin subset. Google Fonts also gave other subsets, so a letter of a
-  different script in a caption shows in a system face.
+- The font files hold the letters of the Western European languages. Google Fonts also gave other
+  subsets, so a letter such as `ł`, or of a different script, shows in a system face.
 - The change fits one pull request.
 
 ## Feasibility

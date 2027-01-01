@@ -31,6 +31,7 @@ Rejected:
 
 ### Decision: no check of the copies in CI
 
-`make test` compares the two copies and looks for each font file that `fonts.css` names.
+`make test` compares the CSS files of the two copies and looks for each font file that `fonts.css`
+names.
 `devops design export --check` needs a pinned devops-cli image, which changes with each release of
 devops-cli, and a copy that is some releases old is no fault of a page.

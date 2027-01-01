@@ -8,7 +8,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 # Each template link carries the version query `v`, so a changed static file has
 # a new address. A browser can then keep a versioned file for a year with no
-# revalidation, and a new file always comes from its new address.
+# revalidation, and a new file always comes from its new address. A font file is
+# the exception: `fonts.css` names it with no version.
 STATIC_CACHE_CONTROL = "public, max-age=31536000, immutable"
 CACHEABLE_STATUSES = frozenset({200, 206, 304})
 

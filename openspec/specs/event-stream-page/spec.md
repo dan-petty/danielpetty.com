@@ -28,7 +28,7 @@ The timeline page and the note page SHALL load the six CSS files of the design b
 - **AND** each address in `fonts.css` is a font file of the same copy
 
 #### Scenario: No page asks another origin for a font
-- **WHEN** a browser opens the timeline page and the page of a note, and no fixture answers a request to another origin
+- **WHEN** a browser opens the timeline page and the page of a note, and no fixture answers a request to an origin of Google Fonts
 - **THEN** the page loads with no error and with no such request
 
 ### Requirement: Each static address of the event stream pages has a version
