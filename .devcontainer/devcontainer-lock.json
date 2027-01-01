@@ -1,14 +1,9 @@
 {
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:4.1.4": {
-      "version": "4.1.4",
-      "resolved": "ghcr.io/devcontainers/features/docker-in-docker@sha256:c3202a8024b7ccf5248b65c5574b5217149c77a1bec458e463ddb832a55362eb",
-      "integrity": "sha256:c3202a8024b7ccf5248b65c5574b5217149c77a1bec458e463ddb832a55362eb"
-    },
-    "ghcr.io/devcontainers/features/github-cli:1.1.3": {
-      "version": "1.1.3",
-      "resolved": "ghcr.io/devcontainers/features/github-cli@sha256:bd7ab48a832228f633239277552c30b353867fef2e5b037e064b4e64f0b843f2",
-      "integrity": "sha256:bd7ab48a832228f633239277552c30b353867fef2e5b037e064b4e64f0b843f2"
+    "ghcr.io/dan-petty/devcontainer-features/podman-in-podman:1.2.0": {
+      "version": "1.2.0",
+      "resolved": "ghcr.io/dan-petty/devcontainer-features/podman-in-podman@sha256:d8297d649c179cfad840ccebf31e8495d2893f71f959636dc71b44b4e834f9a5",
+      "integrity": "sha256:d8297d649c179cfad840ccebf31e8495d2893f71f959636dc71b44b4e834f9a5"
     }
   }
 }
