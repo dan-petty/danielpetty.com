@@ -6,12 +6,9 @@
 <meta name="color-scheme" content="light dark">
 <title>{{ item.title }}</title>
 <link rel="alternate" type="application/activity+json" href="{{ note_id }}">
-<!-- The faces of the design base, as the gallery page loads them. The policy of the app allows these two origins. -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;600&amp;family=Source+Sans+3:wght@400;600&amp;display=swap">
 <!-- The design base, written by `devops design export` of dan-petty/devops-cli. Keep this order. -->
 {# The query `v` is the version that `src/static_assets.py` computes from the content of `src/static`. #}
+<link rel="stylesheet" href="/static/design/fonts.css?v={{ static_version }}">
 <link rel="stylesheet" href="/static/design/tokens-base.css?v={{ static_version }}">
 <link rel="stylesheet" href="/static/design/tokens-light.css?v={{ static_version }}">
 <link rel="stylesheet" href="/static/design/tokens-dark.css?v={{ static_version }}">

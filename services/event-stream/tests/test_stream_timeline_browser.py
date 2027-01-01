@@ -97,9 +97,7 @@ def open_timeline(
                     status=response.status_code, headers=response.headers, body=response.content
                 )
             else:
-                # The fonts of the page take no part in these tests.
-                content_type = "text/css" if url.path.endswith(".css") else "text/plain"
-                route.fulfill(status=200, body="", content_type=content_type)
+                route.abort()
 
         context.route("**/*", answer)
         if install_clock:

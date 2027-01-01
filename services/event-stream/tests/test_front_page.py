@@ -103,7 +103,7 @@ def test_page_loads_fonts_then_the_base_then_its_stylesheet(page: Path) -> None:
         if tag == "link" and attrs.get("rel") == "stylesheet"
     ]
 
-    assert links == [f"assets/design/{file}" for file in ("fonts.css", *BASE_FILES)] + ["assets/site.css"]
+    assert links == [f"assets/design/{file}" for file in BASE_FILES] + ["assets/site.css"]
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)

@@ -1,7 +1,7 @@
 /*
  * style.css: the parts of the timeline page and of the note page that the design base does not give.
  *
- * The design base is the five files of design/. The command `devops design export` of
+ * The design base is the files of design/. The command `devops design export` of
  * dan-petty/devops-cli writes them. Do not edit them. The base gives the design variables and the
  * `phosphor-` components: the menu bar, the hero, the section rule, the screen panel, the cards
  * and the buttons of these pages. The light form is a paper printout, and the dark form is a

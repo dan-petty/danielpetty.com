@@ -13,7 +13,13 @@ spec:
             - name: gallery-site
               mountPath: /var/www/public/gallery
               readOnly: true
+            - name: gallery-fonts
+              mountPath: /var/www/public/gallery/fonts
+              readOnly: true
       volumes:
         - name: gallery-site
           configMap:
             name: pixelfed-gallery-site
+        - name: gallery-fonts
+          configMap:
+            name: pixelfed-gallery-fonts

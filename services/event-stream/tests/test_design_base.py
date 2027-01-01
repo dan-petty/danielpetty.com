@@ -1,8 +1,9 @@
 """Tests that the gallery and the event stream take their look from the design base (issue #349).
 
-The design base is the five CSS files that `devops design export` of dan-petty/devops-cli writes.
-Each page set keeps a copy at its own origin. A page stylesheet holds only the rules that the base
-does not give, and it reads each color, font, size, space, radius and time from a base variable.
+The design base is the six CSS files and the font files that `devops design export` of
+dan-petty/devops-cli writes. Each page set keeps a copy at its own origin. A page stylesheet holds
+only the rules that the base does not give, and it reads each color, font, size, space, radius and
+time from a base variable.
 """
 
 import re
@@ -22,6 +23,7 @@ EVENT_STREAM_BASE = EVENT_STREAM / "static" / "design"
 
 # The order in which a page loads the files of the design base.
 BASE_FILES = (
+    "fonts.css",
     "tokens-base.css",
     "tokens-light.css",
     "tokens-dark.css",
@@ -132,7 +134,7 @@ def _tokens(nodes: list) -> list:
 def _base_variables(base_dir: Path) -> set[str]:
     """Return the name of each variable that the token files of a base copy declare."""
     names = set()
-    for file in BASE_FILES[:-1]:
+    for file in BASE_FILES[1:-1]:
         for rule in _stylesheet(base_dir / file):
             if rule.type == "qualified-rule":
                 names.update(declaration.name for declaration in _declarations(rule))
@@ -243,6 +245,15 @@ def test_both_page_sets_hold_the_same_design_base(file: str) -> None:
     assert (GALLERY / file).read_bytes() == (EVENT_STREAM_BASE / file).read_bytes()
 
 
+@pytest.mark.parametrize("base_dir", [GALLERY, EVENT_STREAM_BASE], ids=_name)
+def test_page_set_holds_each_font_file(base_dir: Path) -> None:
+    """Each address of `fonts.css` is a font file of the same copy, so a page gets its faces."""
+    addresses = re.findall(r'url\("([^"]+)"\)', (base_dir / "fonts.css").read_text(encoding="utf-8"))
+
+    assert addresses != []
+    assert [address for address in addresses if not (base_dir / address).is_file()] == []
+
+
 @pytest.mark.parametrize("stylesheet", STYLESHEETS, ids=_name)
 def test_page_stylesheet_reads_only_base_variables(stylesheet: Path) -> None:
     """A page stylesheet has no literal color, font, length or time, and no variable of its own."""
@@ -281,22 +292,13 @@ def test_page_stylesheet_has_no_rule_for_a_base_component(stylesheet: Path) -> N
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: _name(page.file))
 def test_page_loads_the_design_base_before_its_stylesheet(page: Page) -> None:
-    """A page links the five base files in their order, from its own origin, then its stylesheet."""
-    local = [href for href in _scan(page).stylesheets if not urlsplit(href).netloc]
-    files = [page.linked_file(href) for href in local]
+    """A page links the base files in their order, then its stylesheet, and none of another origin."""
+    links = _scan(page).stylesheets
+    files = [page.linked_file(href) for href in links]
 
+    assert [href for href in links if urlsplit(href).netloc] == []
     assert files == [page.base_dir / file for file in BASE_FILES] + [page.stylesheet]
     assert [file for file in files if not file.is_file()] == []
-
-
-@pytest.mark.parametrize("page", [TIMELINE_PAGE, NOTE_PAGE], ids=lambda page: _name(page.file))
-def test_event_stream_page_loads_the_font_stylesheet_of_the_gallery(page: Page) -> None:
-    """The one stylesheet from another origin is the font stylesheet that the gallery page loads."""
-    fonts = [href for href in _scan(GALLERY_PAGE).stylesheets if urlsplit(href).netloc]
-
-    assert len(fonts) == 1
-    assert urlsplit(fonts[0]).netloc == "fonts.googleapis.com"
-    assert [href for href in _scan(page).stylesheets if urlsplit(href).netloc] == fonts
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: _name(page.file))
@@ -324,17 +326,17 @@ def test_page_holds_no_style_of_its_own(page: Page) -> None:
     assert _scan(page).own_styles == []
 
 
-def test_gallery_configmap_holds_each_file_of_the_page() -> None:
-    """The ConfigMap of the gallery lists each file of the page folder, so each link has its file.
+def test_gallery_configmaps_hold_each_file_of_the_page() -> None:
+    """The ConfigMaps of the gallery list each file of the page folder, so each link has its file.
 
     The tests and `package.json` are for Node, and the page does not load them.
     """
     kustomization = (GALLERY.parent / "kustomization.yaml").read_text(encoding="utf-8")
     listed = set(re.findall(r"^\s+- site/(\S+)$", kustomization, re.MULTILINE))
     served = {
-        file.name
-        for file in GALLERY.iterdir()
-        if not file.name.endswith(".test.js") and file.name != "package.json"
+        file.relative_to(GALLERY).as_posix()
+        for file in GALLERY.rglob("*")
+        if file.is_file() and not file.name.endswith(".test.js") and file.name != "package.json"
     }
     scan = _scan(GALLERY_PAGE)
     linked = {href for href in scan.stylesheets + scan.scripts if not urlsplit(href).netloc}

@@ -18,7 +18,7 @@ The front page is static, so it works even when the server is down (see [Front P
    - **ActivityPub Actor (`@dan@danielpetty.com`)**: An ActivityStreams 2.0 outbox (`/users/dan/outbox`), actor discovery (`/users/dan`), and WebFinger (RFC 7033). Each object (`/objects/<id>`), activity (`/activities/<id>`) and note page (`/notes/<id>`) that the outbox emits resolves. The actor is read-only: it has no inbox, so you cannot follow it.
    - **Real-Time Stream**: Server-Sent Events (`/api/stream/events`) and JSON Feed v1.1 (`/feed.json`) syndication.
    - **Timeline**: A page that shows new events as they come in. A mark shows the state of the connection: "Connecting", "Live", or "Not live" with the time of the last reading in UTC. The page has the look of the design base (the section "Design Base of the Pages"), in a light and a dark form.
-   - **Content-Security-Policy**: The app sets the policy on each of its responses, so the policy holds behind Traefik or on local development. The only outside origins are the two of Google Fonts: `https://fonts.googleapis.com` for the font style sheet and `https://fonts.gstatic.com` for the font files. The timeline shows activity text as text and links only `http:` and `https:` URLs.
+   - **Content-Security-Policy**: The app sets the policy on each of its responses, so the policy holds behind Traefik or on local development. It names no outside origin: the pages load each script, style sheet and font file from the app. The timeline shows activity text as text and links only `http:` and `https:` URLs.
 
 2. **Pixelfed Image Server (`pixelfed-app`)**:
    - Photo-sharing platform for `pixelfed.danielpetty.com`. Federation is off until the move to that domain.
@@ -363,7 +363,7 @@ the 960 newest posts of an account at most. To show only one account, put its us
 - **Look**: The page has the look of the design base (the section "Design Base of the Pages"). It has a light and a
   dark form and follows the color setting of the visitor. The viewer is dark in both forms: while it is open, the
   page has the dark form of the base, and at the close the page gets back the form that it had. `k8s/pixelfed/gallery/site/gallery.css` holds only the rules
-  that the base does not give. The page loads the faces Source Sans 3 and Source Code Pro from Google Fonts.
+  that the base does not give. The faces come from the same host.
 - **Rows**: The previews are in rows that fill the width of the window. Each preview shows in full, and a panorama
   alone in a row is lower than the other rows. The height that a row aims at grows with the window, from 180 px on a
   phone to 380 px in a window of 3125 px or more. When the rows change, the first preview in view stays at its place.
@@ -711,34 +711,37 @@ The gallery page and the two pages of the event stream (the timeline and a note)
 (`docs/DESIGN.md`, "Phosphor layer"). The light form is a paper teletype printout. The dark form is a phosphor CRT.
 The form follows the color setting of the visitor.
 
-The base is five CSS files: `tokens-base.css`, `tokens-light.css`, `tokens-dark.css`, `tokens-dark-explicit.css` and
-`phosphor.css`. A page loads them in this order from its own origin, before its own style sheet. Each page set keeps
-a copy, and the two copies are equal:
+The base is six CSS files and the font files that `fonts.css` names in `fonts/`. The CSS files are `fonts.css`,
+`tokens-base.css`, `tokens-light.css`, `tokens-dark.css`, `tokens-dark-explicit.css` and `phosphor.css`. A page loads
+them in this order from its own origin, before its own style sheet. Each page set keeps a copy, and the two copies
+are equal:
 
 | Page set | Copy of the base | Own style sheet |
 | :--- | :--- | :--- |
-| Gallery | `k8s/pixelfed/gallery/site/` (in the ConfigMap `pixelfed-gallery-site`) | `gallery.css` |
+| Gallery | `k8s/pixelfed/gallery/site/` (in the ConfigMap `pixelfed-gallery-site`, and the font files in `pixelfed-gallery-fonts`) | `gallery.css` |
 | Event stream | `services/event-stream/src/static/design/` (in the image) | `src/static/style.css` |
 
-Do not edit the five files. To update them, run the command of devops-cli for each copy. The command also writes
-the font files. These pages load the faces from Google Fonts, so delete the font files:
+Do not edit these files. To update them, run the command of devops-cli for each copy:
 
 ```bash
 for copy in k8s/pixelfed/gallery/site services/event-stream/src/static/design; do
   devops design export --out "$copy"
-  rm -r "$copy/fonts.css" "$copy/fonts"
 done
 ```
 
-For these two copies, `devops design export --check` thus names `fonts.css` and the files of `fonts/` as absent. It
-must name no other file.
+With the option `--check`, the command writes nothing and names each file that differs from the installed version.
+
+The command does not delete a font file that the base no longer has, so delete it in each copy. The ConfigMap
+`pixelfed-gallery-fonts` lists the font files in `k8s/pixelfed/gallery/kustomization.yaml`. When a font file comes or
+goes, change that list also. `make test` fails when the list and the folder differ.
 
 A page uses the components of the base by their `phosphor-` classes: the menu bar, the section rule, the screen
 panel, the cards and the buttons. An own style sheet gives no rule to such a class. It reads each color, font,
 length and time from a variable of the base, and it declares no variable. `make test` checks these rules
-(`services/event-stream/tests/test_design_base.py`). The pages of the event stream load the faces Source Sans 3 and
-Source Code Pro from Google Fonts, with the font links of the gallery page. When the faces do not load, the text
-shows in the system faces that the font variables name after the Source faces.
+(`services/event-stream/tests/test_design_base.py`). The pages use the faces Source Sans 3 and Source Code Pro. The
+font files hold the letters of the Western European languages, such as `é` and `ß`. For a different letter, such as
+`ł` or `ő`, and when a face does not load, the text shows in the system faces that the font variables name after the
+Source faces.
 
 `services/event-stream/tests/test_pages_browser.py` opens the gallery, its viewer, the timeline and a note in
 Chromium, with fixture data and no network. It uses the widths 400 px and 1280 px in the light and the dark theme.
@@ -760,7 +763,8 @@ addresses. The service computes the version from the relative path and content o
 `services/event-stream/src/static` (`src/static_assets.py`), so a deploy that changes a static file changes each
 link address with no hand-set number. Each successful response for a file under `/static/` sends
 `Cache-Control: public, max-age=31536000, immutable`, so a browser keeps a versioned file for a year and gets a new
-file at the new address. The route `/gallery` sends `Cache-Control: private, no-cache`, so the gallery needs no such
+file at the new address. `fonts.css` names the font files with no version, so a browser can keep the earlier file of a
+face for that time. The route `/gallery` sends `Cache-Control: private, no-cache`, so the gallery needs no such
 version.
 
 ## Operational Runbook
