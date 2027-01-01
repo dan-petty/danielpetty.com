@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The letter D and a block cursor. An icon cannot read the CSS of the page: the colors are copies of --color-accent and --color-bg in assets/design/tokens-light.css and tokens-dark.css. -->
+  <style>.t{fill:#0b6e8a}.d{fill:none;stroke:#ffffff;stroke-width:2.75;stroke-linejoin:round}.c{fill:#ffffff}@media (prefers-color-scheme:dark){.t{fill:#78c5da}.d{stroke:#151514}.c{fill:#151514}}</style>
+  <rect class="t" width="32" height="32" rx="3"/>
+  <path class="d" d="M8 8.5v15h4.5a7.5 7.5 0 0 0 0-15z"/>
+  <rect class="c" x="22.5" y="21.5" width="5" height="2.75"/>
+</svg>

@@ -9,7 +9,7 @@ The front page links `site/favicon.svg` with `<link rel="icon" href="favicon.svg
 **Goals:**
 
 - The timeline, note and gallery pages show the same icon as the front page from their own origin, with no console error and no request for `/favicon.ico`.
-- Browser tests fail when a page links no icon.
+- A browser test fails when a page links no valid icon.
 
 **Non-Goals:**
 
@@ -46,16 +46,16 @@ Rejected:
 
 ### Decision: remove the `/favicon.ico` fixture answer and test the icon in the browser
 
-Delete `case _, "/favicon.ico"` from `_fixture_answer` in `test_pages_browser.py`. The route handler already records an event-stream 404 as a console error and an unanswered gallery request as a fault. Add a browser test over the `gallery`, `timeline` and `note` views that finds one `link[rel="icon"]`, checks its address has the page origin, fetches it and asserts status 200 and no faults. Extend `_StaticLinks` in `test_static_assets.py` to collect `link[rel="icon"]`, and add a test that each icon copy equals `site/favicon.svg`.
+Delete `case _, "/favicon.ico"` from `_fixture_answer` in `test_pages_browser.py`. Playwright answers each request for `/favicon.ico` itself in its driver (`_isFavicon`), so the route handler and the page events never see such a request. Only the new test can find a page with no icon. Add a browser test over the `gallery`, `timeline` and `note` views that asserts the count of `link[rel="icon"]` is one, checks that the address of the link has the page origin, fetches it and asserts status 200, and asserts no faults. Extend `_StaticLinks` in `test_static_assets.py` to collect `link[rel="icon"]`, and add a test that each icon copy equals `site/favicon.svg`.
 
 Rejected:
 
-- Keeping the fixture answer and only adding a structural link test: the fixture would hide a browser request for `/favicon.ico` and the 404 console error that a visiting browser sees.
+- Keeping the fixture answer and only adding a structural link test: the fixture is code that no request reaches, and the new test covers the link and the icon file.
 
 ## Risks / Trade-offs
 
 - The copies of `site/favicon.svg` can drift from the front-page icon -> `test_static_assets.py` compares both copies with `site/favicon.svg`, the same pattern as the design-base copy check.
-- Chromium may still request `/favicon.ico` if a page's link is broken -> the browser test fails through the console error or unanswered-request fault once the fixture no longer answers it.
+- Playwright hides `/favicon.ico` requests -> the icon test asserts the count of `link[rel="icon"]`, the page origin and the status 200 as its guard.
 
 ## Open Questions
 

@@ -15,6 +15,7 @@ configMapGenerator:
   - name: pixelfed-gallery-site
     files:
       - site/index.html
+      - site/favicon.svg
       - site/gallery.css
       - site/gallery.js
       - site/lib.js

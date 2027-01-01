@@ -13,10 +13,9 @@ The timeline page and the note page SHALL link an SVG site icon from the event s
 - **WHEN** a test compares `services/event-stream/src/static/favicon.svg` with `site/favicon.svg`
 - **THEN** the files are equal
 
-### Requirement: The browser tests fail when a page has no icon
-The browser tests SHALL answer no request for `/favicon.ico`. A page with no `link[rel="icon"]` SHALL record a page fault, so the browser test fails.
+### Requirement: The browser tests fail when a page links no valid icon
+A browser test SHALL fail when the gallery page, the timeline page or the note page has no `link[rel="icon"]`, when the address of the link is not on the origin of the page, or when that address does not answer with status 200.
 
-#### Scenario: A page with no icon and no fallback answer
-- **WHEN** a browser test opens a page that links no icon and the fixture answers no `/favicon.ico`
-- **THEN** the page records a console error or an unanswered-request fault
-- **AND** the test fails
+#### Scenario: A page has no icon link
+- **WHEN** a browser test opens a page that has no `link[rel="icon"]`
+- **THEN** the icon test fails at the count of the links

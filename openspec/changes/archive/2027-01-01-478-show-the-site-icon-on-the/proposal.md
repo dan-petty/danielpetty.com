@@ -20,7 +20,7 @@ None.
 
 ### Modified Capabilities
 
-- `event-stream-page`: the timeline and note pages link a same-origin site icon, and browser tests fail when a page links no icon.
+- `event-stream-page`: the timeline and note pages link a same-origin site icon, and a browser test fails when a page links no valid icon.
 - `gallery-page`: the gallery page links a same-origin site icon, and the `pixelfed-gallery-site` ConfigMap includes `favicon.svg`.
 
 ## Impact
